@@ -196,7 +196,7 @@ function clickWorkSpec(el){
 }
 function liveDate(t){return new Date(Date.parse(input.epoch)+t*1000).toISOString().slice(0,19).replace('T',' ')+' UTC'}
 function starterContext(d){return Object.fromEntries(missionStarterContextKeys.map(k=>[k,d[k]]))}
-const referenceIds=['facilities','designs','mission','architecture','equipment','parts','timeline','materials','sources','checks'];
+const referenceIds=['facilities','designs','maturity','mission','architecture','equipment','parts','timeline','materials','sources','checks'];
 const partId=value=>typeof value==='string'&&/^(flight|launch|ground|site):[a-zA-Z0-9:._-]{1,140}$/.test(value)?value:'';
 const partsCategory=value=>['flight','launch','ground','site'].includes(value)?value:'flight';
 function partsView(value={}){return {facilityAssetId:getFacilityAsset(value?.facilityAssetId)?.id||null,mode:['materials','solid','wireframe','thermal'].includes(value?.mode)?value.mode:'materials',thermalScale:value?.thermalScale==='working'?'working':'full',detailMode:['auto','low'].includes(value?.detailMode)?value.detailMode:'high',context:value?.context===true,setting:['studio','installed','review','vibration','thermal-vacuum','thermal-cycle','acoustic','rf-chamber','optical-bench','load-frame','mass-properties','pressure-bench','electrical-bench','clean-inspection','deployment','fit-check','propulsion-stand','site-commissioning'].includes(value?.setting)?value.setting:value?.context?'installed':'review',scaleMode:['none','banana','ruler','person','container'].includes(value?.scaleMode)?value.scaleMode:'auto',verificationActivity:typeof value?.verificationActivity==='string'?value.verificationActivity.slice(0,120):'',projection:value?.projection==='orthographic'?'orthographic':'perspective',axes:value?.axes===true,lighting:['auto','studio','realistic'].includes(value?.lighting)?value.lighting:'studio',exposureEV:Math.max(-2,Math.min(2,Number(value?.exposureEV)||0))}}
@@ -554,6 +554,7 @@ function deploymentEvidence(){
  return '<section class="panel lowerpan">'+head('Saved deployment sweeps','ruler','<span class="tag">RIGID-BODY SNAPSHOTS</span>')+'<div class="panelpad"><p>Each saved sweep sampled '+fmt(deploymentAudit.posesPerPreset,0)+' positions. The evidence column identifies its snapshot. Archived rows retain measurements of earlier geometry. Remeasured rows identify the verification snapshot; their source hashes and reproduction command accompany the saved data. These sampled sweeps do not establish continuous-motion or structural qualification.</p><p>The checks follow the solar booms and blankets, radiator pivot chains and coolant connections. Positive clearance means separation in the sampled geometric model. Hinge and hose errors measure separation between endpoints that should remain connected.</p></div>'+rowTable(headers,[...goals,...legacy].join(''))+'<div class="panelpad"><button class="btn" data-chapter="commissioning">Inspect the deployment sequence →</button></div></section>';
 }
 function references(){
+ if(referencePage==='maturity')return '<div id="maturity-host"><p class="panelpad" role="status">Loading design evidence…</p></div>';
  if(referencePage==='designs')return renderReferenceCenters({hardware,activeId:input.referenceCenterId,selectedId:view.referencePreview,comparedIds:view.referenceCompared,missionCase:view.referenceMissionCase,modified:view.referenceCenterModified||view.modified});
  if(referencePage==='mission')return renderMissionBaseline(hardware,snap,pdrContext());
  if(referencePage==='timeline')return renderMasterTimeline(masterTimeline(sim),hardware,view);
@@ -705,7 +706,7 @@ function lessonInRail(){
 }
 function positionGuide(){
  const phase=view.phase,note=$('field-note'),rail=lessonInRail();
- if(referencePage==='timeline'||referencePage==='designs'){
+ if(referencePage==='timeline'||referencePage==='designs'||referencePage==='maturity'){
   const panel=$('subsystem');if(panel.nextElementSibling!==note)panel.parentNode?.insertBefore(note,panel.nextSibling);
   document.body.dataset.fieldRail='false';note.open=!view.teachFolded;return;
  }
@@ -849,6 +850,14 @@ function draw(){
  $('disposal-plot').hidden=!!ref||p!=='F';$('domain-readout').hidden=!!ref||p==='B';
  if(ref){$('pagecode').textContent=['designs','architecture','equipment','parts','timeline'].includes(ref)?'DATA CENTER DESIGNS'+(input.referenceCenterId?' / '+getReferenceCenter(input.referenceCenterId).shortName.toUpperCase():''):'ENGINEERING REFERENCE';const panel=$('subsystem');panel.innerHTML=references();if(ref==='equipment'){bindEquipmentList(panel,hardware,snap);equipmentThumbnails=mountEquipmentThumbnails(panel,currentPartsCatalog(),hardware,snap);}
   if(ref==='parts')partsNavigator=mountPartsNavigator($('parts-host'),{catalog:currentPartsCatalog(),hardware,state:snap,simulation:sim,view,onNavigate:(id,record,{initial}={})=>{view.partId=id;view.partsCategory=record.category;initial?navigation.replaceCurrent():navigation.sync();checkpoint.save();},onState:patch=>{Object.assign(view,patch);checkpoint.schedule('parts/'+view.partId);},onMEL:focusPartEquipment,onCopy:copyPartLink,onFacility:(facilityId,assetId)=>{view.facilityId=facilityId;view.facilityAssetId=assetId;view.facilityView='3d';goPage('facilities');},onReady:()=>document.dispatchEvent(new Event('parts-view-ready'))});if(ref==='materials')bindMaterialLibrary(panel,hardware);if(ref==='mission')bindMissionBaseline(panel,hardware,snap,pdrContext());
+  if(ref==='maturity'){
+   const host=$('maturity-host');
+   const load=()=>import('./maturity-ui.js').then(m=>m.mountMatrix(host,{missionCase:view.referenceMissionCase,id:input.referenceCenterId})).catch(()=>{
+    host.innerHTML='<p class="panelpad" role="alert">Design evidence is unavailable. <button type="button" class="btn">Retry</button></p>';
+    host.querySelector('button').onclick=load;
+   });
+   load();
+  }
   if(ref==='facilities')facilitiesAtlas=mountFacilitiesAtlas($('facilities-host'),{view,onState:(patch,{navigation:changedRoute}={})=>{Object.assign(view,patch);changedRoute?navigation.sync():navigation.replaceCurrent();checkpoint.schedule('facilities/'+view.facilityId);},onPart:()=>goPage('parts')});
   if(ref==='timeline')bindMasterTimeline(panel,masterTimeline(sim),hardware,view,{
    onOpen:event=>runWork({title:'Opening mission event',detail:'Evaluating the spacecraft state and engineering results at the selected event.'},()=>openTimelineEvent(event)),onCommLab:()=>runWork({title:'Opening communications laboratory',detail:'Preparing the current spacecraft, mission window and communications assessment.'},openCommLab),onExport:exportMasterTimeline,fileFor:masterDownload,onView:patch=>{Object.assign(view,patch);checkpoint.save();}
@@ -895,10 +904,22 @@ function pdrContext(){
 }
 function renderPdrWorkspace(){
  const host=$('pdr-domain-host');if(!host)return;host.hidden=!!referencePage;if(referencePage)return;
- const record=assessPdrDomains({...pdrContext(),domainIds:[view.domain]}),report=record.domains[0],body=renderPdrDomain(report,record);
+ const record=assessPdrDomains({...pdrContext(),domainIds:[view.domain]}),report=record.domains[0],body=renderPdrDomain(report,record)+
+  '<details class="pdr-detail em-trace"><summary>Trace this result · Inputs, equation and sources</summary><div>Loading evidence…</div></details>';
  const openSections=[...host.querySelectorAll('details[open]')].map(el=>el.querySelector('summary')?.textContent);
  host.innerHTML=view.phase==='B'?body:'<details class="pdr-review-index"><summary>Preliminary design assessment · '+report.counts.shortfall+' shortfalls · '+report.counts.unassessed+' unassessed checks</summary>'+body+'</details>';
  for(const el of host.querySelectorAll('details'))if(openSections.includes(el.querySelector('summary')?.textContent))el.open=true;
+ const trace=host.querySelector('.em-trace');
+ trace.ontoggle=async()=>{
+  if(!trace.open||trace.dataset.ready)return;
+  const body=trace.querySelector('div');
+  try{
+   const {activeTrace}=await import('./maturity-ui.js');
+   if(!trace.isConnected)return;
+   body.innerHTML=activeTrace(report,record);trace.dataset.ready='true';
+   for(const el of body.querySelectorAll('details'))if(openSections.includes(el.querySelector('summary')?.textContent))el.open=true;
+  }catch{body.textContent='Unable to load this trace. Reopen to retry.'}
+ };
  const anchor=$(view.phase==='B'?'diagram-host':view.phase==='A'?'domain-readout':'trade-input');if(anchor.previousElementSibling!==host)anchor.parentNode?.insertBefore(host,anchor);
 }
 function serviceFor(model,start){

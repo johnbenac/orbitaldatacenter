@@ -138,9 +138,34 @@ Flight reference material and the guidance equations are recorded in `dist/attit
 
 ## Preliminary design assessment and export interface
 
-`assessPdrDomains({h,s,day,view,sim,domainIds})` in [`pdr-assessment.js`](dist/pdr-assessment.js) assembles the seventeen domain records for the selected installed vehicle and mission. `domainIds` can select a workspace without performing unrelated domain assessments. Each record retains its original `graphic`, its design/check/evidence products, and any `supplementalGraphics: [{id,title,svg}]`.
+`assessPdrDomains({h,s,day,view,sim,domainIds})` in [`pdr-assessment.js`](dist/pdr-assessment.js) assembles the sixteen domain records for the selected installed vehicle and mission. `domainIds` can select a workspace without performing unrelated domain assessments. Each record retains its original `graphic`, its design/check/evidence products, and any `supplementalGraphics: [{id,title,svg}]`.
 
-The status contract has three axes:
+### Engineering maturity and evidence
+
+Open `?reference=maturity` for the six fixed reference studies. Each mission case has 96 cells.
+The source and common columns use the same installed vehicles. Each cell uses
+`assessPdrDomains({h})` without a cursor, day, mission audit or simulated delivery record.
+The conservative resource screen retains its own environmental bounds. Time-dependent
+checks can therefore be unassessed here and have a result in the active workspace.
+The active trace reads the current report and inputs, including modifications.
+
+Each domain in [maturity-model.js](dist/maturity-model.js) maps a representative check to
+its equation, input keys, capability limits and applicable reference evidence. The inspector
+also lists the remaining checks, bound sources, GOLD rule pages and open review actions.
+Reported numbers and source derivations retain their own units and qualifications.
+Missing field matches imply no source support for that field. They never imply zero.
+Related resource, assembly and route findings may overlap and are kept outside the PDR counts.
+
+After changing the model, recipes, PDR checks, evidence mapping or construction findings,
+run `node scripts/build-maturity.mjs` and then `python3 scripts/package-opening.py`.
+The generator shares repeated rows and names its JSON by content. Only the matrix fetches it.
+Use `node scripts/build-maturity.mjs --check` for a fresh comparison against the solver.
+The fast gate runs `node maturity-checks.mjs` to check identities, units, selected equations,
+coverage, missing values, evidence links and the three status axes.
+
+### Assessment status
+
+The status contract has three axes.
 
 | Field | Meaning |
 | --- | --- |

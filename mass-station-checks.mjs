@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {missionStarter,sizeDesign} from './dist/design.js';
 import {exportMechanical,renderMassReport,renderMechanical} from './dist/mechanical-design.js';
+import {payloadFreeMET} from './dist/launch-effects-state.js';
 
 const hardware=sizeDesign(missionStarter('text'));
 const stationId=(wbs,index)=>'mech-station-'+wbs.replace('.','-')+'-'+(index+1);
@@ -27,7 +28,7 @@ function checkProjections(html,rows){
  return planes;
 }
 const stowed={t:0,deployment:0,propellantKg:hardware.propellantKg};
-const released={t:541,deployment:0,propellantKg:hardware.propellantKg};
+const released={t:payloadFreeMET(hardware.input.launcher),deployment:0,propellantKg:hardware.propellantKg};
 const depleted={t:100_000,deployment:1,propellantKg:0};
 for(const [phase,snapshot,hasAdapter] of [['A',depleted,true],['B',stowed,false],['E',stowed,true],['E',released,false],['E',depleted,false]]){
  const rows=exportMechanical(hardware,snapshot,phase).rows.filter(r=>r.equipmentKg>0);
@@ -36,7 +37,10 @@ for(const [phase,snapshot,hasAdapter] of [['A',depleted,true],['B',stowed,false]
  const planes=checkProjections(renderMechanical(hardware,snapshot,phase),rows);
  const board=stationId('01.01',0),host=stationId('01.02',0);
  for(const groups of planes.values())assert.ok(groups.some(g=>g.includes(board)&&g.includes(host)),'Co-located board and host are both selectable at the same mark');
- const nextTray=stationId('01.01',1);
+ const slots=rows.find(r=>r.wbs==='01.01').stationsM;
+ const other=slots.findIndex(([x,y,z])=>x===slots[0][0]&&y!==slots[0][1]&&z===slots[0][2]);
+ assert(other>0,'Fixture includes two trays separated only along Y');
+ const nextTray=stationId('01.01',other);
  assert.ok(planes.get('0').find(g=>g.includes(board)).includes(nextTray),'Two trays separated along Y coincide in the X–Z projection');
  assert.ok(!planes.get('2').find(g=>g.includes(board)).includes(nextTray),'The same trays separate in the X–Y projection');
 }

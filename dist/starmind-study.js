@@ -1,5 +1,5 @@
 // SpaceX AI1 feasibility screen. No state from the active mission is mutated.
-import {hydraulicPath,solvePumpOperatingPoint,ammoniaVaporPressurePa} from './energy-system.js';
+import {ammoniaVaporPressurePa} from './energy-system.js';
 import {orbitWindow} from './starcatcher-benchmark.js';
 
 const sigma=5.670374419e-8;
@@ -53,12 +53,33 @@ function limit(upper,ok){
  for(let i=0;i<38;i++){const x=(lo+hi)/2;if(ok(x))lo=x;else hi=x;}
  return lo;
 }
+// Independent single-bank calculation. Keep the fixed mission solver and its
+// construction records unchanged. Compare the 28 mm result with installed data.
+function pressurePath(t,bore,m){
+ const l=t.layout,a=l.rotaryFluidAllocation,{densityKgM3:rho,viscosityPaS:mu}=t.fluid;
+ if(l.branches!==1)throw Error('Expected one independent radiator per AI1 loop');
+ function section(d,length,k,parallel=1){
+  const velocityMS=4*m/(rho*Math.PI*d*d*parallel);
+  const re=rho*velocityMS*d/mu,roughness=1.5e-6;
+  const turbulent=.25/square(Math.log10(roughness/(3.7*d)+5.74/re**.9));
+  const friction=re>0?mix(64/re,turbulent,Math.max(0,Math.min(1,(re-2300)/1700))):0;
+  return {velocityMS,pressurePa:.5*rho*square(velocityMS)*(k+friction*length/d)};
+ }
+ const header=section(l.headerBoreM,l.headerLengthM,8);
+ const branch=section(l.branchBoreM,l.branchLineLengthM,l.branchMinorK);
+ const radiator=section(l.radiatorTubeBoreM,l.radiatorPathLengthM,4,l.radiatorParallelPaths);
+ const rotary=section(bore/1000,a.internalPassageLengthPerBankM+a.externalFeederLengthPerBankM,
+  a.seriesMinorLossCoefficientPerBank);
+ const coldPlatePa=15000*square(m/(.08*l.coldPlatePathsPerBranch));
+ const totalPa=coldPlatePa+sum([header,branch,radiator,rotary].map(x=>x.pressurePa));
+ return {header,branch,radiator,rotary,coldPlatePa,totalPa};
+}
 function operatingLoop(t,bore){
- const layout={...t.layout,rotaryFluidAllocation:{...t.layout.rotaryFluidAllocation,minimumFlowDiameterM:bore/1000}};
- const max=solvePumpOperatingPoint(layout,t.pump);
- const watts=m=>20+hydraulicPath(layout,m).totalPa*m/(t.fluid.densityKgM3*t.pump.efficiency);
+ const freeFlow=t.pump.freeFlowM3S*t.fluid.densityKgM3;
+ const max=limit(freeFlow,m=>pressurePath(t,bore,m).totalPa<=t.pump.shutoffPa*(1-square(m/freeFlow)));
+ const watts=m=>20+pressurePath(t,bore,m).totalPa*m/(t.fluid.densityKgM3*t.pump.efficiency);
  const flow=limit(max,m=>watts(m)<=1000*t.pumpNominalKW+1e-7);
- const path=hydraulicPath(layout,flow);
+ const path=pressurePath(t,bore,flow);
  return {flow,pumpKW:watts(flow)/1000,path,pressurePa:t.fluid.inletPressurePa+path.totalPa,
   speed:Math.sqrt(path.totalPa/t.pump.shutoffPa+square(flow/(t.fluid.densityKgM3*t.pump.freeFlowM3S)))};
 }

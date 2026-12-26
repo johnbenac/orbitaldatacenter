@@ -214,8 +214,8 @@ rebuilds the input schedule. The generic mission model and identity remain intac
   allocation and the contact rating. Keep aggregate service and primary losses
   on their own circuits. Rate the text workload separately from full switch load.
 - Solve the pressure intersection on each independent loop and cap shaft demand
-  at the available electrical input with the selected efficiency. The shared
-  hydraulic calculation includes rotary losses. Compare flow × cp × 8 K with
+  at the available electrical input with the selected efficiency. The independent
+  hydraulic check includes rotary losses and reproduces the installed operating point. Compare flow × cp × 8 K with
   panel rejection at a permissible return temperature. Derive the panel ceiling
   from the return limit less half the fluid rise and the finite conductance drop.
   Evaluate both 320 m² and 160 m² of emitting area. A trial change in panel area

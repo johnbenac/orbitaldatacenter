@@ -66,7 +66,7 @@ function pipeDrop(massFlowKgS,diameterM,lengthM,minorK=0){
  const v=massFlowKgS/(fluid.densityKgM3*area(diameterM)),re=fluid.densityKgM3*v*diameterM/fluid.viscosityPaS,f=frictionFactor(re,diameterM);
  return {velocityMS:v,reynolds:re,frictionFactor:f,pressurePa:(f*lengthM/diameterM+minorK)*fluid.densityKgM3*v*v/2};
 }
-export function hydraulicPath(layout,massFlowKgS){
+function hydraulicPath(layout,massFlowKgS){
  const branchFlow=massFlowKgS/(layout.branches||2);
  const header=pipeDrop(massFlowKgS,layout.headerBoreM,layout.headerLengthM,8);
  const branch=pipeDrop(branchFlow,layout.branchBoreM,layout.branchLineLengthM,layout.branchMinorK);
@@ -75,7 +75,7 @@ export function hydraulicPath(layout,massFlowKgS){
  const coldPlatePa=15000*(branchFlow/layout.coldPlatePathsPerBranch/.08)**2;
  return {header,branch,radiator,rotary,coldPlatePa,totalPa:header.pressurePa+branch.pressurePa+radiator.pressurePa+rotary.pressurePa+coldPlatePa};
 }
-export function solvePumpOperatingPoint(layout,pump){
+function solvePumpOperatingPoint(layout,pump){
  let lo=0,hi=pump.freeFlowM3S*fluid.densityKgM3;
  for(let i=0;i<40;i++){
   const m=(lo+hi)/2,pumpPa=pump.shutoffPa*(1-(m/fluid.densityKgM3/pump.freeFlowM3S)**2);

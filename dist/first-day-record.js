@@ -3,5 +3,5 @@ export const firstDayRecord={
   "asset": "redwire-day-b0123460f8b3e290.bin",
   "assetHash": "b0123460f8b3e290f46c0581bf4fda4cd1b289016ee8807a5e698b6e9b18b984",
   "designHash": "a96893111d59788804bb7e0ea236cbf955a981417525e1fe0ebfbcfa8b7cb277",
-  "sourceHash": "3317c6371516c481660e857145c76be7954828fb5cd29266d0647f5e7588a7ad"
+  "sourceHash": "d0bb13fb3916a000bf951c4ec3616c67db30e393d020d4842a1bea77564f8f4c"
 };

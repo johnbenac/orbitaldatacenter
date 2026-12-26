@@ -262,7 +262,10 @@ export function adoptInstalledHarnessMass(h,graph,{installed=false,source=null,c
  const massSignature=canonical({status,parents:Object.entries(parents).map(([id,m])=>[id,m.allocatedKg]),cuts:records.map(r=>[r.id,r.totalMassKg,r.physicalCutLengthM]),installationHardware:installationHardware.parts.map(part=>({id:part.id,wbs:part.wbs,frame:part.frame,pieces:part.pieces})),workerOptics:fabric.workerOptics?.placements||[],radiatorEmissionAreaM2:h.radiatorEmissionAreaM2,...(intraArray?{intraArrayHarnessKg:intraArray.totalMassKg,energyAccounting}:{})});
  // Distinguish individual lengths even when a pair of edits cancels out in
  // total mass. Route planning findings and source labels are not equipment.
- const cuts=records.flatMap(row=>row.routeCuts.map(cut=>[cut.id,cut.cutLengthM]));
+ // Estimated sections inherit floating point noise from derived endpoints.
+ // Quantize those lengths for identification only. Keep saved cuts exact.
+ const cuts=records.flatMap(row=>row.routeCuts.map(cut=>[cut.id,
+  installed?cut.cutLengthM:Math.round(cut.cutLengthM*1e9)/1e9]));
  const cutInventoryId=sha256(JSON.stringify(cuts));
  h.installedHarnessAccounting={status,cutInventoryId,externalPhysicalCutCount:cuts.length,source:source||{kind:installed?'native-installed-routing':'preliminary-routing-model'},parents,totalMassKg:sum(records.map(r=>r.totalMassKg)),totalCableLengthM:graph.totalCableLengthM,powerLossW:graph.installedPowerLossW,installationHardwareKg:installationHardware.totalMassKg,massSignature};
  if(intraArray)Object.assign(h.installedHarnessAccounting,{externalHarnessMassKg:h.installedHarnessAccounting.totalMassKg,externalCableLengthM:graph.totalCableLengthM,externalPowerLossW:graph.installedPowerLossW,allocatedIntraArrayHarnessKg:intraArray.totalMassKg,allocatedIntraArrayConductorCount:intraArray.records.length*2,totalMassKg:h.installedHarnessAccounting.totalMassKg+intraArray.totalMassKg,totalCableLengthM:graph.totalCableLengthM+intraArray.totalConductorLengthM,powerLossW:graph.installedPowerLossW+sum(intraArray.records.map(record=>record.powerLossW)),energyAccounting});

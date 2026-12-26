@@ -17,6 +17,8 @@ Chronological verification is available as `await sim.runAudit(({days,totalDays}
 
 Construction uses the neutral panel position (0°) and the nominal 15% growth allowance for the installation alignment datum. Commands still move the articulated panels in flight. Changing an analysis allowance updates the budget without moving installed hardware. The Configuration panel compares the current case with its source study and reconciles the ledger, equipment, surface areas and harness inventory. A balanced ledger does not establish route clearance or qualification.
 
+The vehicle ID uses nine decimal places for derived geometry, other calculated quantities and estimated cut lengths so that floating-point noise across browsers does not change the identifier. It uses the geometry itself in place of its internal unrounded checksum. Explicit hardware inputs and installed lengths retain their original precision. This rule applies only to identification. All calculations, exports of physical quantities and route admission checks keep their existing precision.
+
 Cable lengths belong to the saved installation. The vehicle record distinguishes individual cuts even when their total mass is unchanged. A matching legacy takeoff can migrate using the exact original key. An incompatible or incomplete takeoff cannot replace a valid installation. The inspector distinguishes native route lengths, estimated lengths and allocated mass. Run `node configuration-integrity-checks.mjs` and `node configuration-inspector-checks.mjs` for the six-reference regression and presentation checks.
 
 The sized hardware record carries four shared design products:

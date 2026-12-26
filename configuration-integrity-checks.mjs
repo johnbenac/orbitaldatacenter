@@ -97,6 +97,15 @@ const mission=['missionCaseId','missionId'];
 for(const id of referenceCenterOrder){
  const common=sizeDesign(buildReferenceDesign(id,{missionCase:'common'}));
  const d=buildReferenceDesign(id),h=sizeDesign(d),base=inspect(h,id);
+ if(id==='starmind-ai1'){
+  // Chrome and Node geometry math can diverge by a few ulps. The nested
+  // physical ID encodes those bits, even with identical hardware.
+  const drift={...h,bodyWidthM:h.bodyWidthM+1e-13,physicalArchitecture:{...h.physicalArchitecture,physicalId:'alternate-math-library'}};
+  assert.equal(designIdentity(drift).vehicleId,base.identity.vehicleId,'Derived geometry roundoff is portable');
+  assert.notEqual(designIdentity({...drift,bodyWidthM:h.bodyWidthM+1e-6}).vehicleId,base.identity.vehicleId,'Real geometry changes are identified');
+  const precise={...h,input:{...h.input,trayKg:h.input.trayKg+1e-12}};
+  assert.notEqual(designIdentity(precise).vehicleId,base.identity.vehicleId,'Direct hardware inputs remain exact');
+ }
  assert.equal(Boolean(base.installed.cuts),native.has(id),id+' source routing basis');
  compare(base,common,mission,id+' common mission');
  for(const [role,patch,changed] of [
@@ -137,6 +146,9 @@ for(const id of referenceCenterOrder){
 // inventory. Loading it must not affect another copy of the same study.
 const stock=()=>sizeDesign(buildReferenceDesign('redwire-8kw'));
 const original=inspect(stock(),'original'),custom=stock();
+const fine=savedInput(stock());
+fine.installedHarnessTakeoff.records[0].lengthM+=1e-12;
+assert.notEqual(designIdentity(sizeDesign(fine)).vehicleId,original.identity.vehicleId,'Installed lengths retain their exact precision');
 const records=custom.input.installedHarnessTakeoff.records.map((r,i)=>i?r:{...r,lengthM:r.lengthM+.05});
 reconcileInstalledElectricalRouting(buildElectricalArchitecture(custom),records,{source:{kind:'configuration-test'}});
 const refreshed=inspect(custom,'rerouted');

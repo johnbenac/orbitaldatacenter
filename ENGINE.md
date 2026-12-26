@@ -163,6 +163,39 @@ Use `node scripts/build-maturity.mjs --check` for a fresh comparison against the
 The fast gate runs `node maturity-checks.mjs` to check identities, units, selected equations,
 coverage, missing values, evidence links and the three status axes.
 
+### Physical realization and mass closure
+
+Open `?reference=physical` to review the active vehicle and mission clock. The same record
+is available as JSON and in the PDR ZIP at `mechanical/physical-closure.json`.
+[Physical closure](dist/physical-closure.js) maps each equipment row to its ledger account.
+Multiple rows can share one account. Only the parent contributes to vehicle mass.
+Cable cuts, terminations, embedded solar leads, avionics cards and installation pieces
+explain their parents. Load paths can overlap when one appendage supports another.
+
+The six mass states cover launch, separation, half deployment, full deployment, an empty
+liquid inventory and the selected mission instant. Dry growth follows the station shares.
+The empty case is a limiting calculation. The mission case uses actual remaining inventory.
+The check rebuilds first moments, sums tensor contributions and tests principal moments
+and symmetry. The 1 mg residual tolerance is for arithmetic consistency.
+
+The dedicated worker in [physical-assembly.js](dist/physical-assembly.js) uses an isolated
+base flight model. It checks chassis occupancy, pressure vessels, battery centers, panel
+frames, stowed support seats and tube endpoints. Geometry samples include the quarter,
+half and three-quarter deployment poses. The 0.1 mm comparison is a numerical tolerance.
+No native route search runs in this pass. Final routing detours and supplier tolerances
+remain open. Missing worker support leaves an explicit finding in the export.
+
+Same-frame equipment envelopes and spherical pressure vessels use signed surface gaps.
+Pairs closer than 5 mm enter the review list. This screening distance is a study choice.
+A projected overlap can reflect shared packaging. Installation tooling, detailed fasteners,
+continuous motion, loads and qualification require independent evidence.
+The equipment list defers thumbnail routing until requested on families without retained
+construction. The interactive part viewer retains the full geometry.
+
+Run `node physical-closure-checks.mjs --all` for both mission cases of every reference.
+The fast lane includes the Redwire case and negative tests for missing, duplicated and
+offsetting masses, mismatched geometry, interference and separation timing.
+
 ### Assessment status
 
 The status contract has three axes.

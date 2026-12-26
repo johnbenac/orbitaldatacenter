@@ -37,6 +37,13 @@ const zip=await JSZip.loadAsync(bytes),files=Object.keys(zip.files).filter(path=
 const text=async path=>{assert.ok(zip.file(path),'Missing archive file: '+path);return zip.file(path).async('text');};
 const json=async path=>JSON.parse(await text(path));
 
+const physical=await json('mechanical/physical-closure.json');
+assert.equal(physical.vehicleId,designIdentity(hardware).vehicleId);
+assert(physical.balanced,JSON.stringify(physical.findings.filter(f=>f.blocking).slice(0,3)));
+assert.equal(physical.poses.length,6);
+assert(Math.abs(physical.totals.launchKg-hardware.launchKg)<1e-6);
+assert(physical.assembly||physical.findings.some(f=>f.area==='Placement'),'Unverified geometry must stay visible');
+
 // Exercise the application's ZIP-import branch with a named byte container.
 bytes.name='ODC-short-PDR.zip';bytes.size=bytes.length;
 const restored=await restoreFile(bytes);
@@ -70,13 +77,22 @@ assert.match(await text('launch-ground/interface-verification.csv'),/open/);
 const record=await json('domains/assessments.json');
 const identity=await json('design/configuration-contract.json');
 const revision=await json('review-revision.json');
-assert.equal(baseline.baseline.id,'ODC-MB-001');assert.equal(baseline.baseline.revision,'B');
+assert.equal(baseline.baseline.id,'ODC-MB-001');assert.equal(baseline.baseline.revision,'C');
 assert.deepEqual(baseline.configuration.designInputs,plain(hardware.input));
 assert.deepEqual(record.configuration,plain(hardware.input));
 assert.deepEqual(record,baseline.domainAssessments);
 assert.deepEqual(identity,record.identity);assert.deepEqual(identity,plain(designIdentity(rebuilt)));
 const referenceInputs=identity.reference?{referenceCenterId:identity.reference.id,referenceCenterRevision:identity.reference.revision}:{};
-assert.deepEqual({...identity.installed.inputs,...identity.mission,...identity.analysisBasis,...identity.controlledAllowances,...referenceInputs},plain(hardware.input),'Configuration contract and separate reference association must reconstruct all inputs exactly');
+// The routed cut schedule is a derived installation record. It travels
+// with the archived configuration, outside the editable input groups.
+const installation=record.configuration.installedHarnessTakeoff;
+const derived=installation?{installedHarnessTakeoff:installation}:{};
+if(installation){
+ assert.equal(identity.installed.cutInventoryId,hardware.installedHarnessAccounting.cutInventoryId);
+ assert.equal(installation.records.length,physical.integrity.cutCount);
+ assert.deepEqual(installation,plain(hardware.input.installedHarnessTakeoff));
+}
+assert.deepEqual({...derived,...identity.installed.inputs,...identity.mission,...identity.analysisBasis,...identity.controlledAllowances,...referenceInputs},plain(hardware.input),'Configuration contract, installation and reference association must reconstruct all inputs exactly');
 const groupedKeys=[...Object.keys(identity.installed.inputs),...Object.keys(identity.mission),...Object.keys(identity.analysisBasis),...Object.keys(identity.controlledAllowances)];
 assert.equal(new Set(groupedKeys).size,groupedKeys.length,'No input can appear in two configuration groups');
 assert.equal(revision.revision,packetIdentity(scenario,sim.duration).revision);
@@ -177,6 +193,8 @@ for(const id of pdrDomainOrder)assert.ok(html.includes(`data-pdr-domain="${id}"`
 const embedded=html.match(/<script type="application\/json" id="pdr-domain-record">([\s\S]*?)<\/script>/);
 assert.ok(embedded);assert.deepEqual(JSON.parse(embedded[1]),record);
 const main=await text('PDR.html');
+assert(main.includes('href="mechanical/physical-closure.json"'));
+assert(main.includes('Physical realization'));
 assert.ok(main.includes('href="domains/preliminary-designs.html"'));
 assert.ok(main.includes('href="mission-baseline/mission-baseline.html"'));
 assert.ok(main.includes('href="design/material-surface-assignments.csv"'),'The printable review must link to its material detail register');

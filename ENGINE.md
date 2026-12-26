@@ -185,6 +185,89 @@ includes the installation, assumptions, temperature sweep and time history.
 Run `node starcatcher-benchmark-checks.mjs --all` for all six vehicles and both mission
 cases, and `node pdr-export-checks.mjs star-catcher-self-powered` for archive verification.
 
+### Starcloud-3 mass and power trade
+
+Open `?reference=starcloud` to inspect the fixed `VEH-00F09834` reference.
+The [October tour](https://www.sourcery.vc/p/breaking-23b-starcloud-factory-tour)
+provides the approximately 2 t, 235 kW and 2 × 25 packing goals. The
+[manufacturer concept](https://www.starcloud.com/starcloud-3) describes a
+2,000+ kg class flat vehicle with deployable cooling. Keep the earlier May case
+separate. The comparison treats wet vehicle mass as the target and adds the
+adapter only for launch. The company has not furnished a matching mass ledger,
+electrical boundary, duty schedule or launch interface in those sources.
+
+The model uses the workbench tray allocation, common ammonia pump, both radiator
+branches and the original 400 V network. `energyRuntime` resolves branch losses
+with heaters off and service demand including the pump, controls and terminals
+once. `energySolarDelivery` clips sunlight at the MPPT limit. Solve the low-current
+root of P − kP² = (bus + recharge) / efficiency to recover required array power.
+Array conductors heat the wings. The difference between input and accepted power
+is curtailment. Uniform charging replaces eclipse discharge every revolution.
+
+- **Array** caps normal-incidence beginning-of-life generation at 235 kW and
+  retains the original radiators. The user selects a separate IT goal.
+- **Bus** solves for IT demand with total regulated loads at 235 kW.
+- **Continuous IT** puts 235 kW through the payload branch.
+- **Peak IT** converts powered idle and full endpoints separately. Their weighted
+  average sets the heat and energy balances. Source and branch checks still see
+  the peak. Fast cycling assumes thermal buffering and needs transient analysis.
+
+Use the common panel normal at zero relative pitch. For an angle toward the
+orbit plane, PV incidence is cos(tilt) and the largest absolute radial projection
+is |cos(beta − tilt)|. The hot bound combines direct incidence, albedo at local
+noon and the two-sided Earth disk integral. Hold the larger of sunlight and
+eclipse heat against that environment. A one-face trial removes emission only.
+This sizes a conservative hot point and cannot predict seasonal availability.
+
+The allowed panel temperature subtracts half the actual fluid rise, the liquid
+film drop and the area-scaled bond drop from the admissible return temperature.
+The liquid pressure, property window and package limits all apply. A larger
+allowed rise leaves pump flow fixed. The 8 K reference transfers 171.98 kW,
+limiting continuous IT to 147.01 kW at 80° beta and beginning of life. A 235 kW
+IT load would require 269.06 kW rejection and a 12.52 K rise.
+
+The second calculation sizes **new** PV and radiator surfaces for the requested
+load. It retains the conversion ratings, operating flow and reference loss model.
+Each cell recomputes wet mass from both specific masses, remaining equipment,
+battery, 15% dry growth and consumables. The retained case preserves the
+reference remainder and pack. The other budgets are illustrative requirements.
+
+| Other equipment budget | Dry equipment | Consumables | Battery |
+|---|---:|---:|---:|
+| 1,000 kg including growth | 800 kg | 80 kg | 300 Wh/kg |
+| 600 kg including growth | 480 kg | 48 kg | 400 Wh/kg |
+
+Size new packs for the larger of eclipse energy, discharge and recharge rates,
+with a 10 kWh minimum. The 30° lightweight trial has 888.31 m² PV, 450.58 m²
+radiator, 14 K allowed rise, 0.35 and 0.8 kg/m² and the 1,000 kg budget. It
+requires a 91.7% reduction of other dry equipment and yields 1,810.42 kg wet.
+The study has no evidence for that reduction. Green cells only establish
+arithmetic compatibility. Propulsion, materials, routing, stiffness, lifetime
+and launch acceptance require new designs and evidence.
+
+The original deployment frames drive the diagram and the reconstructed
+accordion conductors and constant-length U-hoses. Sample every stage boundary
+and 1% interval. Translated lanes share the same fold. Use the extreme lanes and
+mirrored hoses to bound radial reach at stow. This exposes service protrusions
+outside the nominal folded box. The maximum feasible packed radiator gauge
+gives each vehicle 1/50 of the entire historical cargo cylinder before taper or
+other hardware. Non-nesting slabs at the installed gauge exceed that budget.
+Sampled lengths and bend checks cannot establish full swept clearance.
+
+A first-mode Rayleigh estimate uses the deployed reference mass distribution,
+assumed effective locked-arm EI and harmonic forcing. The relay screen carries a
+fraction of RMS tip slope into a pointing allocation. One of two allocated
+[laser terminals](https://www.businesswire.com/news/home/20260526670395/en/Starcloud-to-Integrate-SpaceXs-Starlink-Mini-Lasers-Into-Its-Orbital-Data-Center-Constellation)
+may acquire the next relay in advance. Range, jitter, gateway, handover and
+reserved rates limit delivery. Receiver analysis and provider service remain open.
+
+Regenerate with `node scripts/build-starcloud-study.mjs` and
+`python3 scripts/package-opening.py`. Run `node starcloud-study-checks.mjs --all`,
+`node pdr-export-checks.mjs starcloud-3` and `python3 scripts/check-starcloud-ui.py`
+after building the site. The local JSON includes the selected trial. The PDR
+archive preserves the fixed baseline and preset trials independently of edits.
+
+
 ### Starmind AI1 sustained capacity
 
 Open `?reference=starmind` for the independent, fixed AI1 study. The

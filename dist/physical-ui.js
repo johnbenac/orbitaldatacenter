@@ -101,7 +101,7 @@ export function mountPhysical(host,h,s,name,openMel){
  const modes=['Configurations','Equipment','Connections','Review'];
  host.innerHTML=`<section class="panel pc">
   <div class="pc-line"><div><small class="pc-code">${esc(name)} · ${report.vehicleId}</small><h2>Launch mass · ${fmt(report.totals.launchKg)} kg</h2></div>
-  <div class="pc-tools">${h.input.referenceCenterId==='starmind-ai1'?'<button class="btn" type="button" data-page="starmind">Starmind reference ↗</button>':''}<button class="btn" type="button" data-page="equipment">Equipment list ↗</button>${action('save','Download JSON')}</div></div>
+  <div class="pc-tools">${h.input.referenceCenterId==='starcloud-3'?'<button class="btn" type="button" data-page="starcloud">Starcloud reference ↗</button>':''}${h.input.referenceCenterId==='starmind-ai1'?'<button class="btn" type="button" data-page="starmind">Starmind reference ↗</button>':''}<button class="btn" type="button" data-page="equipment">Equipment list ↗</button>${action('save','Download JSON')}</div></div>
   ${summary(report)}<div class="pc-line pc-status"><span role="status"></span><span class="pc-open">Physical review open</span></div>
   <div class="pc-tabs" role="group" aria-label="Physical review view">${modes.map(m=>action(m,m)).join('')}</div>
   <div class="pc-body"></div></section>`;

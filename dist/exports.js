@@ -189,6 +189,24 @@ export async function makePacket({scenario,hardware,sim,result,snap,day,events,o
    '<p>'+esc(b.orbit.scope)+'</p>'+htmlTable(['source','lower','common'].map(id=>{const r=b.orbit[id];return {orbit:id,altitude_km:r.orbit.altitudeKm,min_abs_beta_deg:r.minBetaDeg.toFixed(2),worst_eclipse_min:(r.darkest.eclipseS/60).toFixed(2)};}))+
    '<p>'+esc(b.assumptions.at(-1))+'</p>';
  }
+ if(hardware.input.referenceCenterId==='starcloud-3'){
+  const [{plant},{study}]=await Promise.all([import('./starcloud-plant.js'),import('./starcloud-study.js')]);
+  const model=study(plant),b=model.baseline;
+  z.file('reference/starcloud.json',json(model));
+  const tables={power:b.boundaries,angles:b.angles,mass:plant.massLedger,folds:plant.arms.joints,
+   deployment:plant.arms.poses,densities:b.map,redesign:[{...model.trials.light.settings,...model.trials.light.design}]};
+  const links=Object.entries(tables).map(([name,rows])=>{
+   const file='reference/starcloud-'+name+'.csv';
+   z.file(file,csv(rows));
+   return '<a href="'+file+'">'+name+'</a>';
+  });
+  benchmarkReport='<h3>Starcloud-3 · fixed reference</h3><p>'+esc(model.method[0])+
+   ' <a href="reference/starcloud.json">Model and assumptions</a> · '+links.join(' · ')+'</p>'+
+   htmlTable(b.boundaries.map(r=>({boundary:r.boundary,mean_IT_kW:r.meanITKW.toFixed(1),bus_kW:r.busKW.toFixed(1),
+    heat_kW:r.heatKW.toFixed(1),limits:r.limits||'In range on average'})))+
+   '<p>At 80° solar beta and beginning of life, the installed study weighs '+plant.wetKg.toFixed(0)+
+   ' kg wet and sustains '+b.capacity.kw.toFixed(1)+' kW IT. The launch envelope fails. The separate mass trials require new equipment. Deployment, pointing and provider service remain unverified.</p>';
+ }
  if(hardware.input.referenceCenterId==='starmind-ai1'){
   const [{plant},{study,actionFor,disposition}]=await Promise.all([import('./starmind-plant.js'),import('./starmind-study.js')]);
   const model=study(plant),b=model.baseline;

@@ -1,5 +1,6 @@
 export const pages={
  facilities:['Test facilities atlas','map-pin','Explore real facilities, inspect dimensioned test systems, compare public capabilities and locate each campus.'],
+ starcloud:['Starcloud mass & power','orbit','Test the 235 kW interpretation, radiator sizing and mass limits of the paired wings.'],
  starmind:['Starmind capacity','cpu','Assess sustained and peak AI1 power against cooling, electrical and deployment limits.'],
  starcatcher:['Star Catcher benchmark','thermometer-sun','Compare powered and passive heat rejection for the self-powered 250 kW reference node.'],
  redwire:['Redwire benchmark','thermometer-sun','Trace the 8 and 10 kW heat loads from compute module to radiator and compare the predicted peaks with Redwire’s study.'],

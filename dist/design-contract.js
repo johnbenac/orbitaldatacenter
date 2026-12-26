@@ -10,6 +10,20 @@ const digest=value=>{
   for(let i=0;i<source.length;i++){n^=source.charCodeAt(i);n=Math.imul(n,16777619);}
   return (n>>>0).toString(16).padStart(8,'0').toUpperCase();
 };
+// Engines can differ in the final bits of derived geometry. Quantize only
+// the descriptive fingerprint. Explicit inputs and installed cuts stay exact.
+// The nested physicalId also hashes unrounded coordinates, so use its full
+// underlying geometry here instead. This never changes the simulation record.
+function vehicleDigest({inputs,physicalArchitecture,...properties}){
+  const {physicalId,...geometry}=physicalArchitecture||{};
+  const portable=value=>{
+    if(typeof value==='number'&&Number.isFinite(value))return Math.round(value*1e9)/1e9;
+    if(Array.isArray(value))return value.map(portable);
+    if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([key,v])=>[key,portable(v)]));
+    return value;
+  };
+  return digest({inputs,...portable({...properties,physicalArchitecture:physicalArchitecture?geometry:null})});
+}
 export function designIdentity(h){
   const split={hardware:{},mission:{},operations:{},assumption:{},policy:{}};
   for(const [key,value] of Object.entries(h.input))if(isDesignParameter(key))split[inputRole(key)][key]=value;
@@ -22,7 +36,7 @@ export function designIdentity(h){
     massLedger:h.massLedger.filter(r=>r.group==='Hardware'||r.group==='Consumables').map(r=>({id:r.id,kg:r.kg}))};
   // Keep the joint mission ID for existing reports and saved scenarios.
   const mission={...split.mission,...split.operations};
-  return {schema:'odc-design-contract/1',revision:designContractRevision,reference:referenceAssociation(h),vehicleId:'VEH-'+digest(installed),missionId:'MIS-'+digest(mission),
+  return {schema:'odc-design-contract/1',revision:designContractRevision,reference:referenceAssociation(h),vehicleId:'VEH-'+vehicleDigest(installed),missionId:'MIS-'+digest(mission),
     missionCaseId:'CASE-'+digest(split.mission),operationsId:'OPS-'+digest(split.operations),
     analysisId:'ANA-'+digest({assumption:split.assumption,policy:split.policy}),installed,integrity,
     mission,missionCase:split.mission,operations:split.operations,analysisBasis:split.assumption,controlledAllowances:split.policy};

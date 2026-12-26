@@ -1,4 +1,6 @@
 import * as T from './vendor/three.module.js';
+import {installedHarnessDesignKey} from './installed-harness-mass.js';
+import {redwireHarnessTakeoff} from './redwire-harness-takeoff.js';
 import {reconcileInstalledElectricalRouting,electricalBoxMoves,installedLinePlanningAssessment} from './electrical-architecture.js';
 import {anchorInFrame,normalInFrame} from './connection-geometry.js';
 import {obstacleFromMesh,routeFromTube,auditRoutes,routeClearance,routingMatrix} from './routing-audit.js';
@@ -174,11 +176,21 @@ export function physicalFlightMeshes(root){
   if(o.userData.routingNonPhysical)return;meshes.push(o);});return meshes;
 }
 
-export function createInstalledElectricalRouting({factory,h,architecture,routes,ports,cards=new Map(),actualBoxes,raw,colors,metal,planFluidRoutes=true,constructionOnly=false,constructionAsset=null,electricalPlannerLimits={},allocateElectricalService=true}){
+export function createInstalledElectricalRouting(options){
+ const steps=installedRoutingSteps(options);
+ let result;do{result=steps.next();}while(!result.done);
+ return result.value;
+}
+export function* installedRoutingSteps({factory,h,architecture,routes,ports,cards=new Map(),actualBoxes,raw,colors,metal,planFluidRoutes=true,constructionOnly=false,constructionAsset=null,electricalPlannerLimits={},allocateElectricalService=true}){
  for(const [key,value] of Object.entries(electricalPlannerLimits))if(!['maxAttempts','maxGridNodes'].includes(key)||!Number.isInteger(value)||value<0)throw new Error('Invalid electrical planner limit: '+key);
  if(constructionOnly&&!['starmind-cross','heatlift-study'].includes(h.architectureFamilyId))throw new Error('Construction view requires a supported fixed-rack family');
  if(constructionOnly)planFluidRoutes=false;
  const root=factory.root,layout=deploymentLayout(h),lines=[],plans=new Map(),banks=new Map();
+ // Keep proposal hints out of modified designs and bounded diagnostic runs.
+ // Each candidate still passes through the current installation checks.
+ const redwireReference=layout.familyId==='redwire-platform'&&h.input?.referenceCenterId==='redwire-8kw'&&
+  !Object.keys(electricalPlannerLimits).length&&allocateElectricalService&&planFluidRoutes&&
+  installedHarnessDesignKey(h,architecture)===redwireHarnessTakeoff.designKey;
  const storageAllocation=h.propulsion?.storageAccommodation,accommodationIssues=layout.familyId==='protected-core'?!storageAllocation?[{code:'missing-protected-storage-accommodation'}]:storageAllocation.ok?[]:storageAllocation.issues.map(issue=>({...issue,scope:'Protected recorder installation'})):[];
  for(const box of architecture.boxes.filter(b=>b.frame==='solar-root'&&!b.deploymentMotion)){const allocation=architecture.collectorAccommodations?.find(a=>a.boxId===box.id);if(!allocation)accommodationIssues.push({code:'missing-fixed-collector-accommodation',boxId:box.id});else accommodationIssues.push(...allocation.issues);}
  for(const box of architecture.boxes.filter(b=>b.routingAccommodation))accommodationIssues.push(...(box.routingAccommodation.issues||[]));
@@ -356,6 +368,12 @@ export function createInstalledElectricalRouting({factory,h,architecture,routes,
  // exact interfaces. Its real tubes and full service reservations precede
  // fluid and unrelated electrical planning; no new geometry is searched.
  const rackPowerTrays=prepareAcceptedJuneRackPowerTrays({configurationId:h.input?.referenceCenterId,familyId:layout.familyId,lines,world,normal,terminalVolumes});
+ // These analytical meshes remain fixed throughout this planning pass.
+ // Allow the same spatial indexing as immutable native meshes.
+ if(layout.familyId==='redwire-platform')for(const o of operationalEnvelopes.obstacles)if(o.type==='mesh'){
+  for(const triangle of o.triangles){for(const point of triangle)Object.freeze(point);Object.freeze(triangle);}
+  Object.freeze(o.triangles);
+ }
  const originalTerminalVolumes=[...terminalVolumes],controlledTrayLines=[];
  if(rackPowerTrays.applicable&&!rackPowerTrays.ok)accommodationIssues.push(...rackPowerTrays.issues);
  if(rackPowerTrays.applicable&&rackPowerTrays.ok){
@@ -388,6 +406,7 @@ export function createInstalledElectricalRouting({factory,h,architecture,routes,
  }
  updateAcceptedTrayLines();root.userData.rackPowerTrayInstallation=rackPowerTrays;
  electricalRoutingDiagnostics.onTrayInstallation?.({factory,h,architecture,layout,lines,world,normal,routes,ports,actualBoxes,rackPowerTrays,controlledTrayLines,plans,planned,allObstacles,originalTerminalVolumes,terminalVolumes,servicePlanningObstacles,fluidPlanningReservations,updateAcceptedTrayLines,boundary:'Controlled tubes and service reservations installed before fluid replanning and unrelated electrical route search'});
+ if(planFluidRoutes)yield 'Planning fluid connections…';
  if(planFluidRoutes)factory.replanFluidConnections?.({reservedObstacles:fluidPlanningReservations});
  if(!constructionOnly)fluidReservations.push(...(factory.fluidRoutingSnapshot?.().routes||[]));planned.push(...fluidReservations);
  if(inline){planned.push(...inline.plan({obstacles:allObstacles,otherRoutes:fluidReservations,terminalVolumes}));const volumes=inline.serviceSweepVolumes||[];terminalVolumes.push(...volumes);fluidPlanningReservations.push(...volumes);servicePlanningObstacles.push(...volumes);}
@@ -406,7 +425,7 @@ export function createInstalledElectricalRouting({factory,h,architecture,routes,
    starmindRightCollectorRoofHint(h,layout,line,a,b,na,nb,waypoints)||
    starmindBatteryOutboardHint(h,layout,line,a,b,na,nb,waypoints)||
    starmindInteriorRouteHint(h,layout,line,a,b,na,nb,waypoints);
-  const result=planElectricalRoute(escape?escape.points.at(-1):a,suffix?suffix.points.at(-1):b,{id:line.id,fromNormal:escape?escape.normal:na,toNormal:suffix?suffix.normal:nb,radiusM:line.radiusM,bendRadiusM:line.bendRadiusM,obstacles:reserved,otherRoutes:planned,waypoints,candidateControls,clearanceM:.002,maxAttempts:120,...extra,...electricalPlannerLimits});
+  const result=planElectricalRoute(escape?escape.points.at(-1):a,suffix?suffix.points.at(-1):b,{id:line.id,redwireReference,fromNormal:escape?escape.normal:na,toNormal:suffix?suffix.normal:nb,radiusM:line.radiusM,bendRadiusM:line.bendRadiusM,obstacles:reserved,otherRoutes:planned,waypoints,candidateControls,clearanceM:.002,maxAttempts:120,...extra,...electricalPlannerLimits});
   if(escape){const points=[...escape.points,...result.points.slice(1)],screen=routeClearance({id:line.id,points,radiusM:line.radiusM,clearanceM:.002},reserved,{otherRoutes:planned});result.points=points;result.controlPoints=[...escape.controlPoints,...result.controlPoints.slice(1)];result.lengthM=routeLength(points);result.minimumBendRadiusM=Math.min(result.minimumBendRadiusM,escape.minimumBendRadiusM);result.ok=result.ok&&screen.ok&&escape.minimumBendRadiusM+1e-7>=line.bendRadiusM;if(!screen.ok)result.screen=screen;}
   if(suffix){const points=[...result.points,...[...suffix.points].reverse().slice(1)],screen=routeClearance({id:line.id,points,radiusM:line.radiusM,clearanceM:.002},reserved,{otherRoutes:planned});result.points=points;result.controlPoints=[...result.controlPoints,...[...suffix.controlPoints].reverse().slice(1)];result.lengthM=routeLength(points);result.minimumBendRadiusM=Math.min(result.minimumBendRadiusM,suffix.minimumBendRadiusM);result.ok=result.ok&&screen.ok&&suffix.minimumBendRadiusM+1e-7>=line.bendRadiusM;if(!screen.ok)result.screen=screen;}
   if(!result.ok){line.planningIssues??=[];line.planningIssues.push({...result.screen,grid:result.gridFailure,reason:result.screen?.reason||'bend-or-clearance'});}return result;
@@ -417,8 +436,11 @@ export function createInstalledElectricalRouting({factory,h,architecture,routes,
  function flexShape(line){const moving=transformed([line.movingClampLocal],line.movingFrame)[0];return line.planarFlex?planarHingeFlex(line.fixedClamp,moving,{...line.planarFlex,fromTangent:line.planarFlex.fixedTangent,toTangent:direction(line.planarFlex.movingTangentLocal,line.movingFrame)}):roundedConnectionRoute(constantLengthHingeRoute(line.fixedClamp,moving,{outward:line.outward,restLengthM:line.flexLengthM,bendRadiusM:line.bendRadiusM}),line.bendRadiusM);}
  electricalRoutingDiagnostics.onPlanningContext?.({factory,h,architecture,layout,lines,allObstacles,terminalVolumes,planned,plan,world,normal,actualBoxes,collectorAccommodation,equipmentAccommodation,payloadComb});
  const occupied=planned;
+ let finished=0;
+ const total=lines.filter(line=>!line.controlledTray).length;
  for(const line of lines){
   if(line.controlledTray)continue;
+  yield 'Checking electrical route '+(++finished)+' of '+total+'…';
   if(constructionOnly)line.constructionOnly=true;
   if(constructionOnly||!allocateElectricalService)line.serviceWithdrawalAssessment='unassessed';
   electricalRoutingDiagnostics.onBeforeRoute?.({id:line.id});
@@ -490,7 +512,7 @@ export function createInstalledElectricalRouting({factory,h,architecture,routes,
  // service allocation retains all installed routes and the complete swept
  // volumes of earlier reservoirs. Other families retain incremental layout.
  // The independent motion certificate still proves every complete stroke.
- function servicePlan(line,controls,fromTravelM,toTravelM){const reserved=[...allObstacles,...terminalVolumes.filter(o=>o.lineId!==line.id)],neighbors=occupied.filter(r=>r.id!==line.id),at=(a,b)=>V(a).distanceTo(V(b))<1e-7,terminalNormal=(point,fallback)=>{for(const end of['from','to'])if(at(point,world(line[end])))return normal(line[end]);if(line.planarFlex&&line.fixedClamp&&at(point,line.fixedClamp))return line.planarFlex.fixedTangent.map(x=>-x);if(line.afterPrefix&&at(point,line.afterPrefix.points.at(-1)))return line.afterPrefix.normal;return fallback;},fromNormal=terminalNormal(controls[0],V(controls[1]).sub(V(controls[0])).normalize().toArray()),toNormal=terminalNormal(controls.at(-1),V(controls.at(-2)).sub(V(controls.at(-1))).normalize().toArray());electricalRoutingDiagnostics.onBeforeService?.({id:line.id,controls,fromTravelM,toTravelM,fromNormal,toNormal,radiusM:line.radiusM,bendRadiusM:line.bendRadiusM,obstacles:reserved,otherRoutes:neighbors});return allocateMatingReservoir(controls,{id:line.id,bendRadiusM:line.bendRadiusM,radiusM:line.radiusM,fromNormal,toNormal,fromTravelM,toTravelM,obstacles:reserved,otherRoutes:neighbors,...(line.rigidFrame?{allowNewLoop:false,allowEndpointExtension:false}:{})});}
+ function servicePlan(line,controls,fromTravelM,toTravelM){const reserved=[...allObstacles,...terminalVolumes.filter(o=>o.lineId!==line.id)],neighbors=occupied.filter(r=>r.id!==line.id),at=(a,b)=>V(a).distanceTo(V(b))<1e-7,terminalNormal=(point,fallback)=>{for(const end of['from','to'])if(at(point,world(line[end])))return normal(line[end]);if(line.planarFlex&&line.fixedClamp&&at(point,line.fixedClamp))return line.planarFlex.fixedTangent.map(x=>-x);if(line.afterPrefix&&at(point,line.afterPrefix.points.at(-1)))return line.afterPrefix.normal;return fallback;},fromNormal=terminalNormal(controls[0],V(controls[1]).sub(V(controls[0])).normalize().toArray()),toNormal=terminalNormal(controls.at(-1),V(controls.at(-2)).sub(V(controls.at(-1))).normalize().toArray());electricalRoutingDiagnostics.onBeforeService?.({id:line.id,controls,fromTravelM,toTravelM,fromNormal,toNormal,radiusM:line.radiusM,bendRadiusM:line.bendRadiusM,obstacles:reserved,otherRoutes:neighbors});return allocateMatingReservoir(controls,{id:line.id,redwireReference,bendRadiusM:line.bendRadiusM,radiusM:line.radiusM,fromNormal,toNormal,fromTravelM,toTravelM,obstacles:reserved,otherRoutes:neighbors,...(line.rigidFrame?{allowNewLoop:false,allowEndpointExtension:false}:{})});}
  function localAllocation(allocation,frame){const matrix=frame.matrixWorld.clone().invert().multiply(root.matrixWorld);return {...allocation,controls:localPoints(allocation.controls,frame),axis:V(allocation.axis).transformDirection(matrix).toArray(),fromNormal:V(allocation.fromNormal).transformDirection(matrix).toArray(),toNormal:V(allocation.toNormal).transformDirection(matrix).toArray()};}
  function reserveServiceStroke(line,allocation,section){
   const swept=matingReservoirSweptObstacles(allocation,{id:line.id+':'+section,radiusM:line.radiusM,clearanceM:0});

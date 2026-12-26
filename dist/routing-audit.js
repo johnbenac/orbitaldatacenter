@@ -596,19 +596,32 @@ function planningIndex(items,key,cache){
 function planningQuery(tree,items,bounds,radius,far,near){
  if(!tree)return true;const stack=[tree];while(stack.length){const node=stack.pop(),lower=boxesDistance(bounds,node.bounds)-radius;if(lower>1e-7){far(lower);continue;}if(node.indices){for(const index of node.indices){const item=items[index],distance=boxesDistance(bounds,item.bounds)-radius;if(distance>1e-7)far(distance);else if(near(item)===false)return false;}}else{const a=boxesDistance(bounds,node.left.bounds),b=boxesDistance(bounds,node.right.bounds);if(a<b)stack.push(node.right,node.left);else stack.push(node.left,node.right);}}return true;
 }
-/** Efficient planning screen; exact possible contacts, conservative finite far bounds. */
-export function routeClearance(route,obstacles,{otherRoutes=[],stopAtCollision=true,clearanceM=0}={}){
+// The enclosing synchronous planning call owns one fixed obstacle list.
+// Only reuse its index during that call; the public one-shot API always
+// revalidates live geometry, including in-place edits, on each invocation.
+export function routeClearance(route,obstacles,options={}){
+ return createPlanningScreen(obstacles,options)(route);
+}
+export function createPlanningScreen(obstacles,{otherRoutes=[],stopAtCollision=true,clearanceM=0}={}){
+ let prepared=null;
  const invalid=(details={})=>({ok:false,minimumClearanceM:NaN,clearanceM:NaN,reason:'invalid-planning-geometry',...details});
- if(!Array.isArray(obstacles)||!Array.isArray(otherRoutes)||!Array.isArray(route?.points)||route.points.length<2||!route.points.every(p=>finitePoint(xyz(p)))||!Number.isFinite(route.radiusM)||route.radiusM<0||!Number.isFinite(route.clearanceM??clearanceM)||(route.clearanceM??clearanceM)<0)return invalid({routeId:route?.id});
- const required=route.radiusM+(route.clearanceM??clearanceM),solids=[];for(const original of obstacles){const o=planningSolid(original);if(!o)return invalid({obstacleId:original?.id});solids.push(o);}
- const occupied=[];for(const other of otherRoutes){if(!Array.isArray(other?.points)||other.points.length<2||!other.points.every(p=>finitePoint(xyz(p)))||!Number.isFinite(other.radiusM)||other.radiusM<0||!Number.isFinite(other.clearanceM??0)||(other.clearanceM??0)<0)return invalid({otherRouteId:other?.id});const expansion=other.radiusM+(other.clearanceM??0);for(const [index,segment]of segmentsOf(other).entries())occupied.push({other,index,...segment,bounds:{min:segment.bounds.min.map(x=>x-expansion),max:segment.bounds.max.map(x=>x+expansion)}});}
- const solidTree=planningIndex(solids,obstacles,planningSolidIndexes),lineTree=planningIndex(occupied,otherRoutes,planningLineIndexes),segments=segmentsOf(route);let minimumClearanceM=Infinity,failure=null;
- const far=value=>{minimumClearanceM=Math.min(minimumClearanceM,value);};
- for(let i=0;i<segments.length;i++){
-  const {a,b,bounds}=segments[i];if(!planningQuery(solidTree,solids,bounds,required,far,o=>{const value=segmentObstacleClearance(a,b,o,{radiusM:route.radiusM,clearanceM:route.clearanceM??clearanceM,routeId:route.id});far(value);if(!Number.isFinite(value)&&value!==Infinity||value<-1e-7){failure={ok:false,minimumClearanceM:value,clearanceM:value,obstacleId:o.id,segment:i};if(stopAtCollision)return false;}}))return failure;
-  if(!planningQuery(lineTree,occupied,bounds,required,far,s=>{const separation=route.radiusM+s.other.radiusM+Math.max(route.clearanceM??clearanceM,s.other.clearanceM??0),value=segmentSegmentDistance(a,b,s.a,s.b).distanceM-separation;far(value);if(!Number.isFinite(value)||value<-1e-7){failure={ok:false,minimumClearanceM:value,clearanceM:value,otherRouteId:s.other.id,segments:[i,s.index]};if(stopAtCollision)return false;}}))return failure;
+ function prepare(){
+  const solids=[];for(const original of obstacles){const o=planningSolid(original);if(!o)return invalid({obstacleId:original?.id});solids.push(o);}
+  const occupied=[];for(const other of otherRoutes){if(!Array.isArray(other?.points)||other.points.length<2||!other.points.every(p=>finitePoint(xyz(p)))||!Number.isFinite(other.radiusM)||other.radiusM<0||!Number.isFinite(other.clearanceM??0)||(other.clearanceM??0)<0)return invalid({otherRouteId:other?.id});const expansion=other.radiusM+(other.clearanceM??0);for(const [index,segment]of segmentsOf(other).entries())occupied.push({other,index,...segment,bounds:{min:segment.bounds.min.map(x=>x-expansion),max:segment.bounds.max.map(x=>x+expansion)}});}
+  return {solids,occupied,solidTree:planningIndex(solids,obstacles,planningSolidIndexes),lineTree:planningIndex(occupied,otherRoutes,planningLineIndexes)};
  }
- return failure?{...failure,minimumClearanceM,clearanceM:minimumClearanceM}:{ok:minimumClearanceM>=-1e-7,minimumClearanceM,clearanceM:minimumClearanceM};
+ return function screen(route){
+  if(!Array.isArray(obstacles)||!Array.isArray(otherRoutes)||!Array.isArray(route?.points)||route.points.length<2||!route.points.every(p=>finitePoint(xyz(p)))||!Number.isFinite(route.radiusM)||route.radiusM<0||!Number.isFinite(route.clearanceM??clearanceM)||(route.clearanceM??clearanceM)<0)return invalid({routeId:route?.id});
+  prepared??=prepare();
+  if(prepared.ok===false)return {...prepared};
+  const {solids,occupied,solidTree,lineTree}=prepared,required=route.radiusM+(route.clearanceM??clearanceM),segments=segmentsOf(route);let minimumClearanceM=Infinity,failure=null;
+  const far=value=>{minimumClearanceM=Math.min(minimumClearanceM,value);};
+  for(let i=0;i<segments.length;i++){
+   const {a,b,bounds}=segments[i];if(!planningQuery(solidTree,solids,bounds,required,far,o=>{const value=segmentObstacleClearance(a,b,o,{radiusM:route.radiusM,clearanceM:route.clearanceM??clearanceM,routeId:route.id});far(value);if(!Number.isFinite(value)&&value!==Infinity||value<-1e-7){failure={ok:false,minimumClearanceM:value,clearanceM:value,obstacleId:o.id,segment:i};if(stopAtCollision)return false;}}))return failure;
+   if(!planningQuery(lineTree,occupied,bounds,required,far,s=>{const separation=route.radiusM+s.other.radiusM+Math.max(route.clearanceM??clearanceM,s.other.clearanceM??0),value=segmentSegmentDistance(a,b,s.a,s.b).distanceM-separation;far(value);if(!Number.isFinite(value)||value<-1e-7){failure={ok:false,minimumClearanceM:value,clearanceM:value,otherRouteId:s.other.id,segments:[i,s.index]};if(stopAtCollision)return false;}}))return failure;
+  }
+  return failure?{...failure,minimumClearanceM,clearanceM:minimumClearanceM}:{ok:minimumClearanceM>=-1e-7,minimumClearanceM,clearanceM:minimumClearanceM};
+ };
 }
 
 function selectedRouteProjection(route,axis,section){

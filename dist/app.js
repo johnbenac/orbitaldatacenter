@@ -9,9 +9,8 @@ import {installWorkspaceLayout} from './workspace-layout.js';
 import {installCaptureTools} from './capture-ui.js';
 import {installRoutingInspector} from './routing-inspector.js';
 import {createConstructionPendingState} from './scene-construction-state.js';
-import {electricalRoutingDiagnostics} from './installed-electrical-routing.js';
-import {fluidRoutingDiagnostics} from './flight-fluid-routing.js';
 if(new URLSearchParams(location.search).has('routing-debug')){
+ const [{electricalRoutingDiagnostics},{fluidRoutingDiagnostics}]=await Promise.all([import('./installed-electrical-routing.js'),import('./flight-fluid-routing.js')]);
  console.info('Routing diagnostics enabled');
  fluidRoutingDiagnostics.onPlan=record=>console.info('Routing fluid',JSON.stringify(record));
  let routeStarted=0;
@@ -611,10 +610,9 @@ function updatePointingPanels(){
 }
 let sceneLoad;
 const sceneConstructionPending=createConstructionPendingState();
-function updateScene(){
+function updateScene(before=hardware?.electricalMassRevision||0){
  if(!scene)return false;
  try{
-  const before=hardware.electricalMassRevision||0;
   scene.update(hardware,snap);
   if((hardware.electricalMassRevision||0)===before)return true;
   // The native route takeoff can refine a modified Redwire design after its
@@ -653,9 +651,25 @@ function ensureScene(){
  if(scene||sceneLoad||sceneConstructionPending.blocks(hardware))return;
  const status=$('scene-loading'),host=$('scene');
  sceneLoadingMessage('Preparing the 3D view…');
- sceneLoad=import('./scene.js').then(({createScene})=>{
-  if(referencePage||!['C','D','E','F'].includes(view.phase)){sceneLoad=null;status.hidden=true;return}
-  scene=createScene(host,{onPick:inspect,onOpenPart:selection=>openPartView(selection),getPartInfo:selection=>resolveScenePart(currentPartsCatalog(),selection),onThermalScale:id=>{view.thermalScale=id},onHover:(id,x,y,row)=>help.component(id,x,y,row),onCameraModeChange:updatePointingPanels,onCameraFrameChange:mode=>{view.cameraMode=mode;syncCameraChoices();},onDetailChange:state=>{const label=$('hardware-detail-status');if(label)label.textContent=state.status;}});
+ sceneLoad=import('./scene.js').then(async ({createScene,prepareOpeningCraft})=>{
+  const visible=()=>!referencePage&&['C','D','E','F'].includes(view.phase);
+  if(!visible()){sceneLoad=null;status.hidden=true;return}
+  const owner=hardware,revision=owner.electricalMassRevision||0;
+  let openingCraft=null;
+  if(owner.input.referenceCenterId==='redwire-8kw'&&!view.modified&&!view.referenceCenterModified){
+   const label=status.querySelector('.scene-loading-message');
+   openingCraft=await prepareOpeningCraft(owner,async message=>{
+    if(label)label.textContent=message;
+    await yieldToPaint();
+    return owner===hardware&&visible();
+   });
+   if(!openingCraft||owner!==hardware||!visible()){
+    sceneLoad=null;status.hidden=true;
+    if(visible())ensureScene();
+    return;
+   }
+  }
+  scene=createScene(host,{openingCraft,onPick:inspect,onOpenPart:selection=>openPartView(selection),getPartInfo:selection=>resolveScenePart(currentPartsCatalog(),selection),onThermalScale:id=>{view.thermalScale=id},onHover:(id,x,y,row)=>help.component(id,x,y,row),onCameraModeChange:updatePointingPanels,onCameraFrameChange:mode=>{view.cameraMode=mode;syncCameraChoices();},onDetailChange:state=>{const label=$('hardware-detail-status');if(label)label.textContent=state.status;}});
   scene.setDomain(commissioning()&&view.domain!=='software'?'conops':view.domain,view.phase);
   scene.setControlLoop?.(view.flightLoop);
   scene.setDeploymentLens(view.deploymentLens);
@@ -673,7 +687,7 @@ function ensureScene(){
   scene.setHardwareDetail(view.geometryDetail);
   scene.setOrbitVectors(view.orbitVectors);
   if(view.cameraStates)scene.setCameraState(view.cameraStates);
-  scene.setSignalPlayback?.(replayMotion());if(!updateScene())return;
+  scene.setSignalPlayback?.(replayMotion());if(!updateScene(revision))return;
   scene.setOverlays(effectiveLayers());
   scene.highlight(view.inspect||'');
   status.hidden=true;
@@ -1949,6 +1963,8 @@ if(view.phase==='F'){
   let opened=false;const owner=sim,visit=closeoutVisit;
   await runWork({title:'Opening '+(getReferenceCenter(input.referenceCenterId)?.shortName||'saved design'),detail:'Preparing the selected spacecraft and operating window.',steps:['Load study configuration','Prepare operating window','Open workspace'],manualStages:true,cancelable:true,ready:'Study ready'},async job=>{
    job.ui.stage(1,'Preparing the selected mission window.');
+   // Load modules concurrently. Only create the scene for a committed view.
+   if(!referencePage&&['C','D','E'].includes(view.phase))void import('./scene.js').catch(()=>{});
    await sim.prepareWindow({start:view.start,instant:Math.max(0,view.t),scope:view.scope,signal:job.signal,onProgress:p=>{job.ui.stage(1,p.detail);if(Number.isFinite(p.completed)&&Number.isFinite(p.total))job.ui.progress(p.completed,p.total,p.detail)}});
    if(job.signal.aborted||sim!==owner||closeoutVisit!==visit)return;
    job.ui.setCancelable(null);job.ui.stage(2,'Opening the study and its engineering views.');await yieldToPaint();

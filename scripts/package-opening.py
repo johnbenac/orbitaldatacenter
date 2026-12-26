@@ -40,7 +40,7 @@ starcatcher-power-routing.js starmind-construction-cache.js
 matrix-ui.js workspaces.js field-guide.js maturity-model.js maturity-ui.js equipment-list.js
 physical-closure.js physical-ui.js physical-worker.js physical-assembly.js
 model.js resource-flows.js resource-closure.js resource-ui.js
-energy-system.js starmind-study.js starmind-plant.js starmind-ui.js starmind-installation.js
+starmind-study.js starmind-plant.js starmind-ui.js starmind-installation.js
 starcatcher-audit.js starcatcher-benchmark.js starcatcher-benchmark-ui.js starcatcher-installation.js
 passive-panel.js redwire-benchmark.js redwire-benchmark-ui.js redwire-benchmark-worker.js
 """.split()
@@ -85,7 +85,7 @@ def package(check):
         original = json.loads(archive.read('assets.json'))
     assets = {p for p in original if not BUNDLE.fullmatch(p) and not RECORD.fullmatch(p)}
     assets = {p for p in assets if not p.startswith('maturity-studies-')}
-    assets.update(['energy-system.js', 'starmind-study.js', 'starmind-plant.js', 'starmind-ui.js', 'starmind-installation.js'])
+    assets.update(['starmind-study.js', 'starmind-plant.js', 'starmind-ui.js', 'starmind-installation.js'])
     assets.update(['starcatcher-audit.js', 'starcatcher-benchmark.js', 'starcatcher-benchmark-ui.js', 'starcatcher-installation.js'])
     assets.update(['passive-panel.js', 'redwire-benchmark.js', 'redwire-benchmark-ui.js', 'redwire-benchmark-worker.js'])
     assets.update(['resource-flows.js', 'resource-closure.js', 'resource-ui.js'])

@@ -113,6 +113,36 @@ Finite temperatures produced by a numerical guard do not establish valid heat tr
 
 `node disposal-engine-test.mjs --five-year` requests the long chronological disposal regression. Results must be read with that run's installed ledger, mission inputs and model revision. Earlier 4.03 t mass and exact disposal-consumption, orbit or footprint examples belonged to an older model and are not current Rev I/model 21.0 reference results. Terminal-dynamics calculations can still be inspected when an equipment rating was exceeded earlier; that does not grant useful service or disposal acceptance to the preceding mission.
 
+### Redwire engineering benchmark
+
+Open `?reference=redwire` for a steady-state experiment independent of mission playback.
+The [Redwire study](https://rdw.com/wp-content/uploads/2026/05/RDW26-053-ODC-Power-Thermal-Study-White-Paper-R11-Digital.pdf#page=10)
+reports maximum compute-module interface temperatures of 48 °C at 8 kW and 66 °C at
+10 kW on printed page 9. These maxima are comparison outputs only. The 10 kW point
+does not increase the installed electrical allocation.
+
+`passive-panel.js` balances heat in square finite volumes in kelvins and watts. A 1 m
+spreader feeds capped radial paths on a 3.25 m two-sided radiator. Each path has a
+pickup and a condenser. Distributed bonds conserve each bank's total conductance as
+the grid changes. The local module contact drop is heat flux divided by areal
+conductance. A separate service strap bypasses the payload pipes. At or above aggregate
+pipe capacity the experiment withholds temperatures because the drop is indeterminate
+at the cap or the energy balance is impossible above it.
+
+`redwire-benchmark.js` retains the earlier uniform estimate alongside the spatial peak.
+The nominal 12-path model predicts 54.7 and 75.1 °C. Redistributing the same capacity
+and conductance over 24 paths puts both peaks below the reported values. Pipe layout,
+contact properties, heat concentration, surface blockage and service routing remain
+assumptions. The installation comparison changes credited area first, then IT load and
+coating under the same environment. A separate daily orbit sweep compares the allocated
+1,500 km orbit with two lower orbits. It does not predict transient temperatures.
+
+Run `node redwire-benchmark-checks.mjs --all` for conservation, contact, outages,
+grid refinement, shadow geometry and all six vehicle identities in both mission cases.
+The benchmark's JSON download includes the last trial. Redwire review packets carry
+the reference fields, installation comparison when applicable and a sensitivity CSV.
+Trials leave sizing, simulation state, acceptance status and review baselines unchanged.
+
 ## Attitude, articulated power and heat
 
 The mission inventory carries an inertial attitude quaternion, angular rates, wing and radiator encoders, and steerable terminal boresights. Scheduled maneuver preparation, unloading, terminal acquisition and mission phases select the guidance reference. A snapshot exposes both the commanded mode and the achieved pose. Random-access playback propagates from the preceding accepted checkpoint, carrying the body pose, CMG encoders and mechanism momentum together. Terminal pursuit follows the moving Earth station from that checkpoint. The terminal must complete acquisition and lie inside its travel cone and half-beamwidth residual before Ka or optical data can pass. The optical receiver additionally incurs a separate jitter loss. Relay service has an assumed availability schedule without a receiver ephemeris.

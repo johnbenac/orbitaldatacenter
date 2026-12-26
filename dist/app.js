@@ -116,7 +116,7 @@ const time=t=>t<0?'T−'+clocks(-t):'D'+String(Math.floor(t/DAY)+1).padStart(3,'
 const cv={launch:['Launch configuration','rocket','04'],spacecraft:['Spacecraft','satellite','02'],orbit:['Earth Orbit','globe','01'],core:['Compute Core','cpu','03']};
 const defaultView={facilityId:'',facilityAssetId:'',facilityView:'3d',facilityFilter:{query:'',country:'',ownership:'',capability:''},partId:'',partsCategory:'flight',partsQuery:'',partView:{mode:'materials',detailMode:'high',context:false,setting:'review',scaleMode:'auto',verificationActivity:'',projection:'perspective',axes:false},phase:'A',commBench:'sband',commWorksheet:null,rfFilter:null,rfPage:0,timelineRow:null,timelineSegment:'all',timelineAll:false,timelineFollow:false,domain:'conops',teachEvent:'',teachFolded:false,geometryDetail:'auto',lighting:'auto',spacecraftFocus:'core',cameraMode:'orbit',exposureEV:0,orbitVectors:true,deploymentLens:'vehicle',launchLens:'wide',padConnection:null,bayLens:'overview',processingOperation:'environment',processingProgress:0,bayIsolate:true,bayLabels:true,bayBasis:false,bayClock:false,referencePreview:defaultReferenceCenterId,referenceMissionCase:'source',referenceCompared:[],referenceCenterId:defaultReferenceCenterId,referenceCenterModified:false,purposePreview:null,studyDays:0,tradeKey:null,tradeBase:null,presetName:null,detail:false,thermalNode:'junction',thermalScope:'window',thermalPadding:0,thermalScale:'working',thermalAuto:true,pointingAuto:true,flightLoop:'surfaces',thermalTargets:{},cameraStates:null,camera:'spacecraft',t:7800,preset:'reference:'+defaultReferenceCenterId,starterPurpose:'text',starterContext:null,modified:false,chapter:'integration',instruments:false,start:0,scope:'day',mode:'size',solve:'installed',speed:30,event:null,overlays:[],inspect:null};
 let view={...defaultView},input=buildReferenceDesign(defaultReferenceCenterId),hardware,sim,result,snap,samples=[],daySamples=[],events=[],day={},life,plotStart=0,plotEnd=DAY,scene=null,playing=false,lastTick=0,toastId,daysig='',eventFilter='all',modal=null,pickedRow='',initialShared=false;
-let facilitiesAtlas=null,partsNavigator=null,equipmentThumbnails=null,partsCatalogCache=null,thermalEngineering=null,thermalMountEpoch=0,thermalContext=null;
+let redwireView=null,facilitiesAtlas=null,partsNavigator=null,equipmentThumbnails=null,partsCatalogCache=null,thermalEngineering=null,thermalMountEpoch=0,thermalContext=null;
 let orderJob=null,packetOrderAbort=null,lastOrder=null,landingReplay=null;const serviceCache=new WeakMap();
 let help,referencePage=null,loadedPresets=[],tradeCache=null,tradeBusy=false,flightSyncError='',pendingFlightSeek=null;
 try{loadedPresets=readShelf(window.localStorage)}catch(err){toast('The saved mission shelf is unavailable: '+err.message)}
@@ -196,7 +196,7 @@ function clickWorkSpec(el){
 }
 function liveDate(t){return new Date(Date.parse(input.epoch)+t*1000).toISOString().slice(0,19).replace('T',' ')+' UTC'}
 function starterContext(d){return Object.fromEntries(missionStarterContextKeys.map(k=>[k,d[k]]))}
-const referenceIds=['facilities','designs','maturity','physical','resources','mission','architecture','equipment','parts','timeline','materials','sources','checks'];
+const referenceIds=['facilities','designs','maturity','physical','resources','redwire','mission','architecture','equipment','parts','timeline','materials','sources','checks'];
 const partId=value=>typeof value==='string'&&/^(flight|launch|ground|site):[a-zA-Z0-9:._-]{1,140}$/.test(value)?value:'';
 const partsCategory=value=>['flight','launch','ground','site'].includes(value)?value:'flight';
 function partsView(value={}){return {facilityAssetId:getFacilityAsset(value?.facilityAssetId)?.id||null,mode:['materials','solid','wireframe','thermal'].includes(value?.mode)?value.mode:'materials',thermalScale:value?.thermalScale==='working'?'working':'full',detailMode:['auto','low'].includes(value?.detailMode)?value.detailMode:'high',context:value?.context===true,setting:['studio','installed','review','vibration','thermal-vacuum','thermal-cycle','acoustic','rf-chamber','optical-bench','load-frame','mass-properties','pressure-bench','electrical-bench','clean-inspection','deployment','fit-check','propulsion-stand','site-commissioning'].includes(value?.setting)?value.setting:value?.context?'installed':'review',scaleMode:['none','banana','ruler','person','container'].includes(value?.scaleMode)?value.scaleMode:'auto',verificationActivity:typeof value?.verificationActivity==='string'?value.verificationActivity.slice(0,120):'',projection:value?.projection==='orthographic'?'orthographic':'perspective',axes:value?.axes===true,lighting:['auto','studio','realistic'].includes(value?.lighting)?value.lighting:'studio',exposureEV:Math.max(-2,Math.min(2,Number(value?.exposureEV)||0))}}
@@ -554,6 +554,7 @@ function deploymentEvidence(){
  return '<section class="panel lowerpan">'+head('Saved deployment sweeps','ruler','<span class="tag">RIGID-BODY SNAPSHOTS</span>')+'<div class="panelpad"><p>Each saved sweep sampled '+fmt(deploymentAudit.posesPerPreset,0)+' positions. The evidence column identifies its snapshot. Archived rows retain measurements of earlier geometry. Remeasured rows identify the verification snapshot; their source hashes and reproduction command accompany the saved data. These sampled sweeps do not establish continuous-motion or structural qualification.</p><p>The checks follow the solar booms and blankets, radiator pivot chains and coolant connections. Positive clearance means separation in the sampled geometric model. Hinge and hose errors measure separation between endpoints that should remain connected.</p></div>'+rowTable(headers,[...goals,...legacy].join(''))+'<div class="panelpad"><button class="btn" data-chapter="commissioning">Inspect the deployment sequence →</button></div></section>';
 }
 function references(){
+ if(referencePage==='redwire')return '<div id="redwire-host"><p class="panelpad" role="status">Computing steady-state temperature fields…</p></div>';
  if(referencePage==='resources')return '<div id="resource-host"><p class="panelpad" role="status">Reconciling resource budgets…</p></div>';
  if(referencePage==='physical')return '<div id="physical-host"><p class="panelpad" role="status">Reconciling installed mass…</p></div>';
  if(referencePage==='maturity')return '<div id="maturity-host"><p class="panelpad" role="status">Loading design evidence…</p></div>';
@@ -708,7 +709,7 @@ function lessonInRail(){
 }
 function positionGuide(){
  const phase=view.phase,note=$('field-note'),rail=lessonInRail();
- if(referencePage==='timeline'||referencePage==='designs'||referencePage==='maturity'||referencePage==='physical'||referencePage==='resources'){
+ if(referencePage==='timeline'||referencePage==='designs'||referencePage==='maturity'||referencePage==='physical'||referencePage==='resources'||referencePage==='redwire'){
   const panel=$('subsystem');if(panel.nextElementSibling!==note)panel.parentNode?.insertBefore(note,panel.nextSibling);
   document.body.dataset.fieldRail='false';note.open=!view.teachFolded;return;
  }
@@ -821,6 +822,7 @@ const navigation=workspaceHistory(()=>({...view,reference:referencePage}),async(
  return restored===true;
 },()=>'design='+encodeScenario(scenario()),()=>checkpoint.save());
 function draw(){
+ redwireView?.destroy();redwireView=null;
  if(referencePage||view.domain!=='thermal'||thermalContext?.hardware!==hardware||thermalContext?.phase!==view.phase){thermalEngineering?.destroy();thermalEngineering=null;thermalContext=null;thermalMountEpoch++;$('thermal-engineering-host').hidden=true;}
  facilitiesAtlas?.destroy();facilitiesAtlas=null;partsNavigator?.destroy();partsNavigator=null;equipmentThumbnails?.destroy();equipmentThumbnails=null;
  navigation.sync();
@@ -863,6 +865,17 @@ function draw(){
    }
   }
   if(ref==='parts')partsNavigator=mountPartsNavigator($('parts-host'),{catalog:currentPartsCatalog(),hardware,state:snap,simulation:sim,view,onNavigate:(id,record,{initial}={})=>{view.partId=id;view.partsCategory=record.category;initial?navigation.replaceCurrent():navigation.sync();checkpoint.save();},onState:patch=>{Object.assign(view,patch);checkpoint.schedule('parts/'+view.partId);},onMEL:focusPartEquipment,onCopy:copyPartLink,onFacility:(facilityId,assetId)=>{view.facilityId=facilityId;view.facilityAssetId=assetId;view.facilityView='3d';goPage('facilities');},onReady:()=>document.dispatchEvent(new Event('parts-view-ready'))});if(ref==='materials')bindMaterialLibrary(panel,hardware);if(ref==='mission')bindMissionBaseline(panel,hardware,snap,pdrContext());
+  if(ref==='redwire'){
+   const host=$('redwire-host');
+   const load=()=>import('./redwire-benchmark-ui.js').then(m=>{
+    if(host.isConnected)redwireView=m.mountBenchmark(host,hardware);
+   }).catch(error=>{
+    console.error(error);
+    host.innerHTML='<p class="panelpad" role="alert">Unable to load the thermal benchmark. <button type="button" class="btn">Retry</button></p>';
+    host.querySelector('button').onclick=load;
+   });
+   load();
+  }
   if(ref==='resources'){
    const host=$('resource-host');
    const load=()=>import('./resource-ui.js').then(m=>{

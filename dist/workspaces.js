@@ -1,5 +1,6 @@
 export const pages={
  facilities:['Test facilities atlas','map-pin','Explore real facilities, inspect dimensioned test systems, compare public capabilities and locate each campus.'],
+ maturity:['Engineering maturity','chart-no-axes-column-increasing','Compare six reference designs across sixteen engineering domains. Inspect the evidence behind each result.'],
  designs:['Design reference orbital data centers','orbit','Compare published designs and open a configured engineering study with its own architecture, equipment and timeline.'],
  mission:['Design rules & margins','book-open','The mission engineering approach, controlled margin policy, Goddard rule dispositions and evidence required for PDR.'],
  overview:['Mission explorer','orbit','Choose a spacecraft and follow it from payload integration to its final orbit.'],

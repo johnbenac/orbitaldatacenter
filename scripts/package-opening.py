@@ -24,7 +24,7 @@ flight-attitude.css attitude-engineering.css launch-director.css bay-view.css
 bay-annotations.css ground-processing.css pad-systems-ui.css choice-cues.css
 field-guide.css flight-software.css timeline-view.css terminal-console.css
 comm-test-console.css comm-rehearsal.css workspace-layout.css capture-ui.css
-routing-inspector.css
+routing-inspector.css maturity.css
 """.split()
 BUNDLE = re.compile(r'workbench-[0-9a-f]{16}\.css')
 RECORD = re.compile(r'redwire-day-[0-9a-f]{16}\.bin')
@@ -37,6 +37,7 @@ app.js craft-family.js design-contract.js design-inputs.js electrical-architectu
 exports.js first-day-record.js installed-harness-mass.js redwire-harness-takeoff.js
 reference-centers-ui.js scene.js spacecraft-architecture.js starcatcher-harness-takeoff.js
 starcatcher-power-routing.js starmind-construction-cache.js
+matrix-ui.js workspaces.js field-guide.js maturity-model.js maturity-ui.js
 """.split()
 
 
@@ -67,10 +68,19 @@ def package(check):
     records = [p.name for p in DIST.iterdir() if RECORD.fullmatch(p.name)]
     if len(records) != 1:
         raise ValueError('Generate a single Redwire first day before packaging')
+    studies = list(DIST.glob('maturity-studies-*.json'))
+    if len(studies) != 1:
+        raise ValueError('Run node scripts/build-maturity.mjs before packaging')
+    data = studies[0].name
+    meta = '<meta name="maturity-studies" content="' + data + '">'
+    index = re.sub(r'<meta name="maturity-studies" content="[^"]+">', meta, index)
+    if index.count(meta) != 1:
+        raise ValueError('Expected one maturity evidence location')
     with ZipFile(DIST / 'assets.json.zip') as archive:
         original = json.loads(archive.read('assets.json'))
     assets = {p for p in original if not BUNDLE.fullmatch(p) and not RECORD.fullmatch(p)}
-    assets.update([name, *records, *STYLES, 'first-day-reader.js', 'first-day-record.js', 'design-inputs.js'])
+    assets = {p for p in assets if not p.startswith('maturity-studies-')}
+    assets.update([data, 'maturity-model.js', 'maturity-ui.js', name, *records, *STYLES, 'first-day-reader.js', 'first-day-record.js', 'design-inputs.js'])
     packed_index = runpy.run_path(str(ROOT / 'scripts/package-part-preview-modules.py'))['packed_index']
     output = {name: bundle, 'index.html': index.encode(), 'assets.json.zip': packed_index(sorted(assets))}
     stale = [p for p in DIST.iterdir() if BUNDLE.fullmatch(p.name) and p.name != name]

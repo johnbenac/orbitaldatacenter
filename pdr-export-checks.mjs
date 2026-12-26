@@ -200,6 +200,17 @@ for(const id of pdrDomainOrder)assert.ok(html.includes(`data-pdr-domain="${id}"`
 const embedded=html.match(/<script type="application\/json" id="pdr-domain-record">([\s\S]*?)<\/script>/);
 assert.ok(embedded);assert.deepEqual(JSON.parse(embedded[1]),record);
 const main=await text('PDR.html');
+if(hardware.input.referenceCenterId==='starcloud-3'){
+ const b=await json('reference/starcloud.json');
+ assert.equal(b.plant.vehicle,'VEH-00F09834');
+ assert.equal(b.baseline.design.consistent,false);
+ assert.equal(b.trials.light.design.consistent,true);
+ assert(main.includes('href="reference/starcloud.json"'));
+ for(const file of ['power','angles','mass','folds','deployment','densities','redesign']){
+  const path='reference/starcloud-'+file+'.csv';
+  assert(main.includes('href="'+path+'"')&&(await text(path)).trim().split('\n').length>1);
+ }
+}else assert(!zip.file('reference/starcloud.json'));
 if(hardware.input.referenceCenterId==='starmind-ai1'){
  const b=await json('reference/starmind.json');
  assert.equal(b.plant.vehicle,'VEH-ACCF3946');

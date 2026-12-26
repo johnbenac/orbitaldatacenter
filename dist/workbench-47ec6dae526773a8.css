@@ -1898,3 +1898,43 @@ body[data-workspace-resizing=y],body[data-workspace-resizing=y] *{cursor:row-res
  #starmind-host .sm-map button{padding:4px 2px;font-size:11px;min-height:42px}
  #starmind-host .sm-map th:first-child{min-width:47px}
 }
+
+#starcloud-host{display:grid;gap:14px;max-width:100%;min-width:0}
+#starcloud-host [aria-label="Starcloud details"],#starcloud-host [data-cloud-summary]{scroll-margin-top:78px}
+#starcloud-host details{margin-top:14px}
+#starcloud-host :is(output,.cl-split>div){padding:12px;background:#101d29;border:1px solid #334453;border-radius:7px;font-size:12px}
+#starcloud-host input[type=range]{display:block;width:100%;min-height:32px;background:linear-gradient(to right,#79decb var(--payout,100%),#40566c var(--payout,100%)) center/100% 5px no-repeat}
+#starcloud-host .rw-row{padding:7px 0;border-bottom:1px solid #304151}
+#starcloud-host .rw-row b{font:500 12px var(--mono);color:#e6f7fa}
+#starcloud-host .rw-table button{min-height:37px;padding:5px}
+#starcloud-host .rw-table :is(th,td){overflow-wrap:normal}
+#starcloud-host .rw-table{overscroll-behavior-x:contain}
+#starcloud-host .cl-grid td{padding:3px}
+#starcloud-host .cl-grid th{text-align:center}
+#starcloud-host .cl-grid button{background:#142333;border:1px solid transparent;width:100%;color:#b9d1e4;text-align:center}
+#starcloud-host .cl-grid button.cl-ok{background:#184542;color:#91f7d8}
+#starcloud-host .rw-table button:is([aria-pressed=true],:hover){border:1px solid #9adcd5;color:#fff;background:#254650}
+.cl-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.cl-legend{display:flex;flex-wrap:wrap;gap:12px;font:500 11px var(--mono);margin-bottom:10px}
+.cl-chart{max-width:900px;display:grid;gap:4px}
+.cl-chart button{display:grid;grid-template-columns:38px 1fr 76px;align-items:center;gap:8px}
+.cl-chart b{font:500 12px var(--mono);text-align:right}
+.cl-chart span{display:grid;gap:2px}
+.cl-chart i{display:block;height:5px;border-radius:2px}
+.cl-chart i:first-child{background:#79b7ff}
+.cl-chart i:nth-child(2){background:#f4b66c}
+.cl-chart i:last-child{background:#79decb}
+.cl-legend span:first-child{color:#79b7ff}
+.cl-legend span:nth-child(2){color:#f4b66c}
+.cl-legend span:last-child{color:#79decb}
+@media(max-width:840px){
+ .cl-split{grid-template-columns:1fr}
+ #starcloud-host .rw-table :is(th,td){padding:6px 4px;font-size:11px}
+ #starcloud-host .cl-grid td{padding:1px;min-width:38px}
+ #starcloud-host .cl-grid button{padding:2px 0;font:500 10px var(--mono);min-height:43px}
+}
+#starcloud-host .cl-arms{display:block;margin:8px auto;width:100%;max-width:760px;background:#0e1924;border-radius:5px}
+#starcloud-host output .cl-legend{justify-content:center}
+#starcloud-host output small{text-align:center}
+@media(max-width:620px){#starcloud-host [aria-label="Starcloud details"]{scroll-margin-top:122px}}
+#starcloud-host input[type=range]::-webkit-slider-thumb{width:17px;height:17px;border-color:#79decb;background:#d1f6f1}

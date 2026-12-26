@@ -143,6 +143,48 @@ The benchmark's JSON download includes the last trial. Redwire review packets ca
 the reference fields, installation comparison when applicable and a sensitivity CSV.
 Trials leave sizing, simulation state, acceptance status and review baselines unchanged.
 
+### Star Catcher self-powered engineering benchmark
+
+Open `?reference=starcatcher` for an independent comparison at matched IT demand.
+The [Star Catcher analytical study](https://www.star-catcher.com/news/the-orbital-data-center-power-problem-and-how-to-solve-it)
+uses 250 kW and PUE 1.3, implying 192.31 kW of IT. Its approximate 100 to 150 °C lift
+does not establish compressor performance or a qualified operating envelope.
+
+`starcatcher-benchmark.js` solves three related questions separately.
+
+1. What must the plant deliver? Calculate cooling COP as a fraction of reversible
+   COP at the refrigerant temperatures. Iterate electrical losses with compressor work.
+   All regulated bus demand except compressor work reaches the cold store. Rejection
+   includes the work once. Compare the same calculation with passive transport and a
+   5 K drop. Panel area uses net radiated flux per square metre of planform.
+2. What would each option weigh? Size array, panel and eclipse storage on paper at the
+   same load and orbit, accounting for charge and discharge losses. Include transport
+   and its dedicated electrical feeds once. Divide the added non-panel mass by area
+   saved to obtain the crossover panel density when the area saving is positive.
+   The baseline assumes zero incremental passive transport mass. It retains one
+   powered assembly even when the required work exceeds its rating. Negative margins
+   indicate engineering work and preclude declaring the design feasible.
+3. What does the installed equipment deliver? A two-store integration enforces drive,
+   cooling, distribution and storage limits over one eclipse and recharge interval.
+   The initial pack is full within its allowed range. Compressor trips interrupt lift.
+   The integration stops if lift becomes nonpositive. Compare both energy residuals,
+   final state of charge, temperatures and the unmet IT demand. The original mission
+   playback keeps its installed constant-COP model and configuration identity.
+
+The water cycle uses selected states from [NISTIR 5078, Table 1](https://www.nist.gov/system/files/documents/srd/NISTIR5078-Tab1.pdf).
+The liquid transport calculation is a separate hydraulic sensitivity. The vehicle has
+no selected charge, pressure-rated hardware or high-temperature qualification.
+
+`starcatcher-audit.js` measures archived installation paths, independently sums circuit
+cuts, mass and I²R, and checks rotary feeder mass and volume. Regenerate fixed inputs
+with `node scripts/build-starcatcher-installation.mjs` after an intentional installation
+change. The fast lane compares every saved field against a new reconstruction. The
+browser computes each trial locally. The review packet uses the fixed reference and
+includes the installation, assumptions, temperature sweep and time history.
+
+Run `node starcatcher-benchmark-checks.mjs --all` for all six vehicles and both mission
+cases, and `node pdr-export-checks.mjs star-catcher-self-powered` for archive verification.
+
 ## Attitude, articulated power and heat
 
 The mission inventory carries an inertial attitude quaternion, angular rates, wing and radiator encoders, and steerable terminal boresights. Scheduled maneuver preparation, unloading, terminal acquisition and mission phases select the guidance reference. A snapshot exposes both the commanded mode and the achieved pose. Random-access playback propagates from the preceding accepted checkpoint, carrying the body pose, CMG encoders and mechanism momentum together. Terminal pursuit follows the moving Earth station from that checkpoint. The terminal must complete acquisition and lie inside its travel cone and half-beamwidth residual before Ka or optical data can pass. The optical receiver additionally incurs a separate jitter loss. Relay service has an assumed availability schedule without a receiver ephemeris.

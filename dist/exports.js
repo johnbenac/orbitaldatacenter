@@ -189,6 +189,17 @@ export async function makePacket({scenario,hardware,sim,result,snap,day,events,o
    '<p>'+esc(b.orbit.scope)+'</p>'+htmlTable(['source','lower','common'].map(id=>{const r=b.orbit[id];return {orbit:id,altitude_km:r.orbit.altitudeKm,min_abs_beta_deg:r.minBetaDeg.toFixed(2),worst_eclipse_min:(r.darkest.eclipseS/60).toFixed(2)};}))+
    '<p>'+esc(b.assumptions.at(-1))+'</p>';
  }
+ if(hardware.input.referenceCenterId==='star-catcher-self-powered'){
+  const [{referenceInstallation},{starBenchmark}]=await Promise.all([import('./starcatcher-audit.js'),import('./starcatcher-benchmark.js')]);
+  const study=starBenchmark(referenceInstallation()),b=study.baseline;
+  z.file('reference/starcatcher-benchmark.json',json(study));
+  z.file('reference/starcatcher-temperature.csv',csv(b.sweep));
+  z.file('reference/starcatcher-orbit.csv',csv(b.transient.samples.map(s=>({itKW:null,workKW:null,busKW:null,movedKW:null,netKW:null,...s}))));
+  benchmarkReport='<h3>Star Catcher · fixed self-powered reference</h3><p>'+esc(study.scope)+' Vehicle '+esc(study.nominal.vehicle)+
+   '. <a href="reference/starcatcher-benchmark.json">Model, sources and installation audit</a> · <a href="reference/starcatcher-temperature.csv">Temperature trade</a> · <a href="reference/starcatcher-orbit.csv">Orbit samples</a></p>'+
+   htmlTable([b.passive,b.active].map((r,i)=>({mode:i?'Active':'Passive',IT_kW:r.itKW.toFixed(2),bus_kW:r.busKW.toFixed(2),work_kW:r.workKW.toFixed(2),planform_m2:r.areaM2.toFixed(2),compared_kg:r.massKg.toFixed(1),shortfalls:r.violations.join(', ')||'None screened'})))+
+   '<p>Passive minus active mass '+b.savingKg.toFixed(1)+' kg. '+esc(study.basis[4])+'</p><p>Orbit-end recharge gap '+b.transient.rechargeGapKWh.toFixed(2)+' kWh. '+esc(study.audit.scope)+' Audit status '+esc(study.audit.status)+'. Working fluid, containment, operating temperatures and passive transport remain unqualified.</p>';
+ }
  z.file('reference/design-reference-comparison.json',json(referenceComparison));
  z.file('reference/design-reference-comparison.csv',csv(referenceComparison.references.flatMap(center=>Object.entries(center.reported).map(([quantity,q])=>({reference_id:center.id,name:center.name,group:center.group,published_revision:center.revision,quantity,value:q.value,unit:q.unit,basis:q.basis,qualification:q.qualifier||'',derivation:q.method||'',source_urls:q.sourceIds.map(id=>center.sources.find(s=>s.id===id)?.url).filter(Boolean).join(' | ')})))));
  const worksheet=scenario.view.commWorksheet;

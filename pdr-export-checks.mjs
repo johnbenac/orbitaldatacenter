@@ -200,6 +200,16 @@ for(const id of pdrDomainOrder)assert.ok(html.includes(`data-pdr-domain="${id}"`
 const embedded=html.match(/<script type="application\/json" id="pdr-domain-record">([\s\S]*?)<\/script>/);
 assert.ok(embedded);assert.deepEqual(JSON.parse(embedded[1]),record);
 const main=await text('PDR.html');
+if(hardware.input.referenceCenterId==='star-catcher-self-powered'){
+ const b=await json('reference/starcatcher-benchmark.json');
+ assert.equal(b.nominal.vehicle,'VEH-857A0E1E');
+ assert.equal(b.audit.status,'reconciled');
+ assert.equal(b.audit.totals.cuts,537);
+ assert(b.baseline.savingKg<0&&b.baseline.active.violations.includes('coldKW'));
+ assert(main.includes('href="reference/starcatcher-benchmark.json"'));
+ assert((await text('reference/starcatcher-temperature.csv')).includes('breakEvenKgM2'));
+ assert((await text('reference/starcatcher-orbit.csv')).includes('coldC'));
+}else assert(!zip.file('reference/starcatcher-benchmark.json'));
 if(dossier.activeStudy.sourcePointComparison){
  const b=await json('reference/redwire-benchmark.json');
  assert.deepEqual(b.comparison.map(r=>r.sourceMaximumC),[48,66]);

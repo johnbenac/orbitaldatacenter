@@ -1,5 +1,6 @@
 export const pages={
  facilities:['Test facilities atlas','map-pin','Explore real facilities, inspect dimensioned test systems, compare public capabilities and locate each campus.'],
+ starcatcher:['Star Catcher benchmark','thermometer-sun','Compare powered and passive heat rejection for the self-powered 250 kW reference node.'],
  redwire:['Redwire benchmark','thermometer-sun','Trace the 8 and 10 kW heat loads from compute module to radiator and compare the predicted peaks with Redwire’s study.'],
  resources:['Resource closure','battery-charging','Trace the power, heat, data and propellant balances and compare installed margins across the mission.'],
  physical:['Physical realization','box','Reconcile the installed equipment, mass properties and geometry of the active spacecraft.'],

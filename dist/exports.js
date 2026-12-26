@@ -189,6 +189,24 @@ export async function makePacket({scenario,hardware,sim,result,snap,day,events,o
    '<p>'+esc(b.orbit.scope)+'</p>'+htmlTable(['source','lower','common'].map(id=>{const r=b.orbit[id];return {orbit:id,altitude_km:r.orbit.altitudeKm,min_abs_beta_deg:r.minBetaDeg.toFixed(2),worst_eclipse_min:(r.darkest.eclipseS/60).toFixed(2)};}))+
    '<p>'+esc(b.assumptions.at(-1))+'</p>';
  }
+ if(['orbital-1-202606','orbital-1-202609'].includes(hardware.input.referenceCenterId)){
+  const [{plants},{study}]=await Promise.all([import('./orbital-plants.js'),import('./orbital-study.js')]);
+  const p=plants.find(x=>x.id===hardware.input.referenceCenterId),model=study(p),b=model.baseline;
+  z.file('reference/orbital.json',json(model));
+  const tables={equipment:p.equipment,rack:p.rack.slots,boxes:p.boxes,cables:p.routing.rows,fluid:p.fluid.circuits,
+   deployment:p.fluid.poses,issues:p.fluid.issues,checks:b.result.checks,boundaries:model.trials,sweep:model.sweep};
+  const links=Object.entries(tables).map(([name,rows])=>{
+   const file='reference/orbital-'+name+'.csv';
+   z.file(file,csv(rows));
+   return '<a href="'+file+'">'+name+'</a>';
+  });
+  benchmarkReport='<h3>Orbital · '+esc(p.revision)+'</h3><p>Fixed study '+esc(p.vehicle)+
+   '. Active mission edits are excluded. <a href="reference/orbital.json">Inputs and assumptions</a> · '+links.join(' · ')+'</p>'+
+   htmlTable(model.trials.map(r=>({case:r.mode,peak_IT_kW:r.peakITKW.toFixed(1),peak_bus_kW:r.peakBusKW.toFixed(1),
+    heat_kW:r.heatKW.toFixed(1),limits:r.limits||'Within power and heat limits'})))+
+   '<p>'+p.wetKg.toFixed(0)+' kg wet. '+(p.reported.massKg?'Above June’s approximate mass.':'The peak boundary is unresolved and the folded package fails.')+
+   ' Fluid section findings remain open. Read the assumptions before comparing designs.</p>';
+ }
  if(hardware.input.referenceCenterId==='starcloud-3'){
   const [{plant},{study}]=await Promise.all([import('./starcloud-plant.js'),import('./starcloud-study.js')]);
   const model=study(plant),b=model.baseline;

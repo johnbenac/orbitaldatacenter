@@ -200,6 +200,18 @@ for(const id of pdrDomainOrder)assert.ok(html.includes(`data-pdr-domain="${id}"`
 const embedded=html.match(/<script type="application\/json" id="pdr-domain-record">([\s\S]*?)<\/script>/);
 assert.ok(embedded);assert.deepEqual(JSON.parse(embedded[1]),record);
 const main=await text('PDR.html');
+if(['orbital-1-202606','orbital-1-202609'].includes(hardware.input.referenceCenterId)){
+ const b=await json('reference/orbital.json'),june=hardware.input.referenceCenterId.endsWith('06');
+ assert.equal(b.plant.id,hardware.input.referenceCenterId);
+ assert.equal(b.plant.vehicle,june?'VEH-88B39F8F':'VEH-BFE78069');
+ assert.deepEqual(Object.keys(b.plant.reported).sort(),june?['deployedSpanM','generationPowerKW','massKg']:['statedPowerKW']);
+ assert.equal(b.trials.length,june?1:3);
+ assert(main.includes('href="reference/orbital.json"'));
+ for(const file of ['equipment','rack','boxes','cables','fluid','deployment','issues','checks','boundaries','sweep']){
+  const path='reference/orbital-'+file+'.csv';
+  assert(main.includes('href="'+path+'"')&&(await text(path)).trim().split('\n').length>1);
+ }
+}else assert(!zip.file('reference/orbital.json'));
 if(hardware.input.referenceCenterId==='starcloud-3'){
  const b=await json('reference/starcloud.json');
  assert.equal(b.plant.vehicle,'VEH-00F09834');

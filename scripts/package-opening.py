@@ -24,7 +24,7 @@ flight-attitude.css attitude-engineering.css launch-director.css bay-view.css
 bay-annotations.css ground-processing.css pad-systems-ui.css choice-cues.css
 field-guide.css flight-software.css timeline-view.css terminal-console.css
 comm-test-console.css comm-rehearsal.css workspace-layout.css capture-ui.css
-routing-inspector.css maturity.css physical.css resource.css redwire-benchmark.css starcatcher-benchmark.css starmind.css starcloud.css
+routing-inspector.css maturity.css physical.css resource.css redwire-benchmark.css starcatcher-benchmark.css starmind.css starcloud.css orbital.css
 """.split()
 BUNDLE = re.compile(r'workbench-[0-9a-f]{16}\.css')
 RECORD = re.compile(r'redwire-day-[0-9a-f]{16}\.bin')
@@ -40,6 +40,7 @@ starcatcher-power-routing.js starmind-construction-cache.js
 matrix-ui.js workspaces.js field-guide.js maturity-model.js maturity-ui.js equipment-list.js
 physical-closure.js physical-ui.js physical-worker.js physical-assembly.js
 model.js resource-flows.js resource-closure.js resource-ui.js
+orbital-study.js orbital-plants.js orbital-ui.js
 starcloud-study.js starcloud-plant.js starcloud-ui.js starcloud-installation.js
 starmind-study.js starmind-plant.js starmind-ui.js starmind-installation.js
 starcatcher-audit.js starcatcher-benchmark.js starcatcher-benchmark-ui.js starcatcher-installation.js
@@ -86,6 +87,7 @@ def package(check):
         original = json.loads(archive.read('assets.json'))
     assets = {p for p in original if not BUNDLE.fullmatch(p) and not RECORD.fullmatch(p)}
     assets = {p for p in assets if not p.startswith('maturity-studies-')}
+    assets.update(['orbital-study.js', 'orbital-plants.js', 'orbital-ui.js'])
     assets.update(['starcloud-study.js', 'starcloud-plant.js', 'starcloud-ui.js', 'starcloud-installation.js'])
     assets.update(['starmind-study.js', 'starmind-plant.js', 'starmind-ui.js', 'starmind-installation.js'])
     assets.update(['starcatcher-audit.js', 'starcatcher-benchmark.js', 'starcatcher-benchmark-ui.js', 'starcatcher-installation.js'])

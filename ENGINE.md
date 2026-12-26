@@ -185,6 +185,95 @@ includes the installation, assumptions, temperature sweep and time history.
 Run `node starcatcher-benchmark-checks.mjs --all` for all six vehicles and both mission
 cases, and `node pdr-export-checks.mjs star-catcher-self-powered` for archive verification.
 
+### Orbital spacecraft revisions
+
+Open `?reference=orbital` to assess the fixed June or September vehicle. Trials stay
+local to this view. Neither selection changes the active mission. The JSON download
+contains one revision, its reference values, the current trial and the limitations.
+Each matching design review packet includes only its fixed revision, even when the
+mission in the packet has edits. The Evolution comparison always uses the original
+study allocations.
+
+- The [June announcement](https://orbital.inc/press/orbital-100000-constellation.html)
+  associates about 100 kW of solar generation with a roughly 100 m, two-tonne
+  vehicle. `VEH-88B39F8F` uses a 35 kW IT load, 24 generic trays and one fabric
+  switch. Three trays per server equivalent illustrate the eight-server description.
+  At 5,125 kg wet this implementation misses the mass goal by 3,125 kg even though
+  it matches the generation and span. The launch adapter is additional.
+- The [September agreement](https://www.reflexaerospace.com/press-releases/orbital-selects-reflex-as-exclusive-satellite-platform-partner-space-data-center-constellation)
+  describes a peak approaching 250 kW. Treat 250 as a test point. `VEH-BFE78069`
+  allocates 128 trays, 17 switches, a 78% active schedule and a dedicated bus. Its
+  25,445 kg wet mass and 351.7 m span are outputs of this study alone. The folded
+  radiator misses the proxy fairing by 2.16 m radially and fails the passage check.
+
+#### Power and heat
+
+Each calculation reads a single schedule. The September cases put the peak at
+the IT equipment, solve the IT share of a regulated load before recharge, or cap
+the beginning-of-life array while leaving the installed IT request visible. Use
+the same array degradation on a capped source. The common continuous-load sweep
+shows the effects of pushing each installation beyond its rating. Its tray estimates
+scale the original watts per tray. The losses still use the fixed conductors and
+service loads. The resulting area estimates are preliminary sizing requirements.
+
+In a circular 650 km orbit, assume normal solar incidence in sunlight. Compute
+powered idle and peak demand separately with `energyRuntime`. Heaters are off
+and the pump and control loads enter once. Add uniform recharge for eclipse draw
+including both charge and discharge efficiencies. Check branch ratings at peak
+and invert array I²R losses before the MPPT. `energySolarDelivery` clips the
+available input to the installed converters. Neither a lighter load nor a lower
+duty silently changes the installed connectors, pump, battery or radiator.
+
+The larger of the two phase-mean heat rates sets the flow at 8 K rise. Include
+MPPT heat and charging losses in sunlight and pack discharge losses in eclipse.
+Keep array harness heat outside the coolant loop. Bound return temperature by
+the ammonia property range, vapor pressure and component limits. Subtract half
+the bulk rise and the film and bond drops before evaluating net radiation. Use
+one sunlit side, absorbed albedo and Earth IR from the disk model, with one or
+two emitting faces. Hold the film term constant and scale bond conductance with
+area in the inverse radiator calculation. This is a hot operating screen. Cold
+survival and thermal transients require separate analyses.
+
+Two bisections answer different questions. For a fixed duty, find the highest
+feasible IT peak up to the request. For a fixed peak, find the largest fraction
+of rapid active intervals in both orbital phases. All instantaneous electrical
+limits still apply. At 80° beta in year zero, September needs 6.09 kg/s at the
+default 250 kW IT peak. The loop delivers 2.21 kg/s. Its heat and power ceiling
+is 78.2 kW peak at 78% active, or 70.4 kW continuous. At 250 kW the calculated
+13.3% duty upper bound presumes buffering. It cannot establish burst duration.
+The 250 kW bus case yields about 231 kW of requested IT before cooling limits.
+
+#### Physical evidence and reproduction
+
+`scripts/build-orbital-study.mjs` reconstructs each installed graph, reconciles
+equipment masses to the vehicle ledger and reads the native scene offline. The
+June hook includes the controlled rack conductors. September stops at mounted
+interfaces and receives no credit for those paths. Both screens compare cut length
+to the maximum connector chord and test each plug stroke plus one bend radius
+against foreign equipment boxes. These tests can reject a layout. They cannot
+establish a complete cable route or approve a continuous sweep.
+
+A 1 mm outward search, limited to 350 mm and the bus width, moves the deployment
+controller and its connector datums together in the screening model. For June,
+21 mm clears the 5 mm box review band. Both exits still intersect tray 19.
+At 199 mm both lead envelopes clear with positive straight-chord allowance. The
+controller, installed reference wiring and mass properties remain unchanged.
+Confirm attachment, routes, access and inertia before adopting the trial.
+
+The fluid survey runs at 17 deployment samples, including sequence boundaries,
+before joint electrical and plumbing replanning. The existing 45-pose rigid-body
+screen is separate. June retains nine local bend or tangent findings. September
+retains twelve, including the second coolant loop. Deployed tube centerlines
+include propulsion lines. Reconcile fittings, supports, bores and routed lengths
+with the hydraulic and structural budgets before making a flight claim.
+
+Run `node orbital-study-checks.mjs --native` to compare both complete extractions.
+Regenerate with `node scripts/build-orbital-study.mjs` and then
+`python3 scripts/package-opening.py` after intentional vehicle changes.
+Use `node pdr-export-checks.mjs orbital-1-202606` and
+`node pdr-export-checks.mjs orbital-1-202609` for the two packages. After building
+the site, run `python3 scripts/check-orbital-ui.py` with Playwright and Chromium.
+
 ### Starcloud-3 mass and power trade
 
 Open `?reference=starcloud` to inspect the fixed `VEH-00F09834` reference.

@@ -1938,3 +1938,38 @@ body[data-workspace-resizing=y],body[data-workspace-resizing=y] *{cursor:row-res
 #starcloud-host output small{text-align:center}
 @media(max-width:620px){#starcloud-host [aria-label="Starcloud details"]{scroll-margin-top:122px}}
 #starcloud-host input[type=range]::-webkit-slider-thumb{width:17px;height:17px;border-color:#79decb;background:#d1f6f1}
+
+#orbital-host{display:grid;min-width:0;gap:14px}
+#orbital-host .rw-table{overscroll-behavior-x:contain}
+#orbital-host :is(th,td){overflow-wrap:normal}
+#orbital-host .rw-buttons{margin:10px 0 14px;scroll-margin-top:78px}
+#orbital-host .rw-row{padding:7px 0;border-bottom:1px solid #304151}
+#orbital-host .rw-row b{font:500 12px var(--mono)}
+#orbital-host details{margin:14px 0}
+#orbital-host summary{cursor:pointer;color:#9cdccc}
+#orbital-host input[type=range]{display:block;width:100%;min-height:38px;background:linear-gradient(to right,#79decb var(--pos,100%),#40566c var(--pos,100%)) center/100% 5px no-repeat}
+#orbital-host .ob-split{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px}
+#orbital-host .ob-slots{display:grid;gap:5px;padding:10px;background:#0c1723;border-radius:8px;align-content:center}
+#orbital-host .ob-slots button{min-height:35px;padding:3px;font-family:var(--mono)}
+#orbital-host .ob-slots span{border:1px dashed #394c61;border-radius:5px;min-height:35px}
+#orbital-host .ob-slots .ob-risk{color:#ffbe79;border-color:#db9e5d}
+#orbital-host .ob-slots button[aria-pressed=true]{background:#20625f;color:white;border-color:#8de9dc}
+#orbital-host .ob-slots .ob-risk[aria-pressed=true]{outline:2px solid #ffbe79}
+#orbital-host [data-controls]{margin-bottom:8px}
+#orbital-host .ob-visual{display:block;width:100%;background:#0d1925;border-radius:9px;margin:12px 0}
+#orbital-host .ob-bars{display:grid;grid-template-columns:minmax(88px,1fr) 2fr auto;align-items:center;gap:13px 10px;padding:14px 0}
+#orbital-host .ob-bars>div{display:grid;align-items:center;gap:4px}
+#orbital-host .ob-bars i{display:block;height:6px;border-radius:2px;background:#79b7ff}
+#orbital-host .ob-bars i+i{background:#79decb}
+#orbital-host .ob-bars b{font:500 12px var(--mono)}
+#orbital-host .ob-legend{display:flex;flex-wrap:wrap;gap:12px;font:500 11px var(--mono);margin:8px 0;color:#79decb}
+#orbital-host .ob-legend span:first-child{color:#79b7ff}
+#orbital-host .ob-legend span:nth-child(3){color:#ffbf78}
+#orbital-host .sc-lead{margin-bottom:10px}
+#orbital-host .sc-metrics{margin:12px 0}
+@media(max-width:620px){
+ #orbital-host .rw-buttons button{flex:auto;min-height:40px}
+ #orbital-host .rw-inputs{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #orbital-host .rw-inputs select{padding:6px 4px;width:100%}
+ #orbital-host .rw-table table{min-width:310px}
+}

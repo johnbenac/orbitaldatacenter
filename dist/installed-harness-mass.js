@@ -4,6 +4,7 @@ import {deriveArchitectureTrade,architectureApplicability} from './architecture-
 import {adoptCableInstallationHardware,installWorkerOpticsPlacements} from './cable-installation-mass.js';
 import {updateRedwireRadiatorExposure} from './radiator-surface-area.js';
 import {energyDesignChecks} from './energy-system.js';
+import {installedInputs} from './design-inputs.js';
 import {sha256} from './sha256.js';
 
 // Change this identity when the installed routing construction changes. The
@@ -17,8 +18,9 @@ export const installedHarnessRoutingRevisionFor=h=>h.architectureFamilyId==='sta
 const canonical=v=>v===null?'null':typeof v!=='object'?JSON.stringify(v):Array.isArray(v)?'['+v.map(canonical).join(',')+']':'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}';
 const sum=rows=>rows.reduce((n,x)=>n+x,0);
 const clone=value=>JSON.parse(JSON.stringify(value));
-const takeoffs=new Map();
-export const harnessDesignInputs=input=>Object.fromEntries(Object.entries(input||{}).filter(([key])=>key!=='installedHarnessTakeoff'));
+// A mission edit cannot un-install a harness. Use the same input boundary as
+// the vehicle register, in addition to actual equipment, interfaces and gauges.
+export const harnessDesignInputs=installedInputs;
 function installedHarnessConfiguration(h,graph){
  const port=p=>({id:p.id,boxId:p.boxId,positionM:p.positionM,normal:p.normal,instanceOffsetsM:p.instanceOffsetsM});
  const material=p=>({shape:p.shape||'box',positionM:p.positionM,dimensionsM:p.dimensionsM,axes:p.axes,axis:p.axis,outerRadiusM:p.outerRadiusM,innerRadiusM:p.innerRadiusM,lengthM:p.lengthM,angleRad:p.angleRad,startAngleRad:p.startAngleRad,...(p.motion?{motion:p.motion}:{})});
@@ -50,10 +52,10 @@ function validTakeoff(value,key,revision,graph){
  // A failed mounted-study bend still has a measured length and carried material.
  // Keep its zero-radius evidence for the geometry checks; rejecting the entire
  // inventory here would crash the scene and discard otherwise complete cuts.
- // Retain the original Redwire takeoff acceptance contract unchanged.
+ // All families require each expected physical cut exactly once.
  const completeCuts=[starmindHarnessRoutingRevision,starcatcherHarnessRoutingRevision].includes(revision);
- const valid=value?.routingRevision===revision&&value.designKey===key&&Array.isArray(value.records)&&value.records.length>0&&value.records.every(r=>typeof r.id==='string'&&typeof r.harnessId==='string'&&Number.isFinite(r.lengthM)&&r.lengthM>0&&Number.isFinite(r.minimumBendRadiusM)&&(completeCuts?r.minimumBendRadiusM>=0:r.minimumBendRadiusM>0));
- if(!valid||!completeCuts)return valid;
+ const valid=value?.routingRevision===revision&&value.designKey===key&&Array.isArray(value.records)&&value.records.length>0&&value.records.every(r=>r&&typeof r.id==='string'&&typeof r.harnessId==='string'&&Number.isFinite(r.lengthM)&&r.lengthM>0&&Number.isFinite(r.minimumBendRadiusM)&&(completeCuts?r.minimumBendRadiusM>=0:r.minimumBendRadiusM>0));
+ if(!valid)return false;
  const expected=new Map(graph.harnesses.flatMap(a=>Array.from({length:a.quantity*(a.connectorTypeId.startsWith('hv-single')?2:1)},(_,i)=>[a.id+'/'+i,a.id])));
  return value.records.length===expected.size&&new Set(value.records.map(r=>r.id)).size===expected.size&&value.records.every(r=>expected.get(r.id)===r.harnessId);
 }
@@ -86,7 +88,22 @@ function publishedStarcatcherTakeoff(h,graph,key,revision){
 }
 export function retainedHarnessTakeoff(h,graph){
  const key=installedHarnessDesignKey(h,graph),revision=installedHarnessRoutingRevisionFor(h),embedded=h.input.installedHarnessTakeoff;
- for(const candidate of [embedded,takeoffs.get(key),publishedStarcatcherTakeoff(h,graph,key,revision),redwireHarnessTakeoff])if(validTakeoff(candidate,key,revision,graph))return clone(candidate);
+ // A saved design owns its measured cuts. Do not let a previous scene or a
+ // different imported design override another study through a global cache.
+ if(validTakeoff(embedded,key,revision,graph))return clone(embedded);
+ if(embedded?.routingRevision===revision&&embedded.designKey!==key){
+  // Earlier shares fingerprinted every input. Only migrate a record after
+  // validating the entire original input and layout against the old key.
+  const legacy=installedHarnessConfiguration(h,graph);
+  const {installedHarnessTakeoff,...inputs}=h.input;
+  legacy.input=inputs;
+  const oldKey='sha256:'+sha256(canonical(legacy));
+  if(validTakeoff(embedded,oldKey,revision,graph))return {...clone(embedded),designKey:key};
+ }
+ for(const candidate of [publishedStarcatcherTakeoff(h,graph,key,revision),
+  h.input.referenceCenterId==='redwire-8kw'?redwireHarnessTakeoff:null]){
+  if(validTakeoff(candidate,key,revision,graph))return clone(candidate);
+ }
  // A changed design must never export a stale route takeoff as its own.
  if(embedded)delete h.input.installedHarnessTakeoff;
  return null;
@@ -94,7 +111,6 @@ export function retainedHarnessTakeoff(h,graph){
 export function rememberHarnessTakeoff(h,graph,records,source={kind:'native-installed-routing'}){
  const revision=installedHarnessRoutingRevisionFor(h),takeoff={routingRevision:revision,designKey:installedHarnessDesignKey(h,graph),records:records.map(r=>({...r})),source:{...source}};
  if(!validTakeoff(takeoff,takeoff.designKey,revision,graph))throw new Error('Invalid installed harness takeoff');
- takeoffs.set(takeoff.designKey,clone(takeoff));
  h.input.installedHarnessTakeoff=clone(takeoff);
  return takeoff;
 }
@@ -244,8 +260,12 @@ export function adoptInstalledHarnessMass(h,graph,{installed=false,source=null,c
  h.launchScreenFeasible=h.fairing.fit&&h.payloadInterface.passes&&h.launchScreenMarginKg>=0;
  graph.harnessMassRecords=records;graph.totalCableLengthM=sum(records.map(r=>r.physicalCutLengthM));graph.installedPowerLossW=sum(records.map(r=>r.powerLossW));
  const massSignature=canonical({status,parents:Object.entries(parents).map(([id,m])=>[id,m.allocatedKg]),cuts:records.map(r=>[r.id,r.totalMassKg,r.physicalCutLengthM]),installationHardware:installationHardware.parts.map(part=>({id:part.id,wbs:part.wbs,frame:part.frame,pieces:part.pieces})),workerOptics:fabric.workerOptics?.placements||[],radiatorEmissionAreaM2:h.radiatorEmissionAreaM2,...(intraArray?{intraArrayHarnessKg:intraArray.totalMassKg,energyAccounting}:{})});
- h.installedHarnessAccounting={status,source:source||{kind:installed?'native-installed-routing':'preliminary-routing-model'},parents,totalMassKg:sum(records.map(r=>r.totalMassKg)),totalCableLengthM:graph.totalCableLengthM,powerLossW:graph.installedPowerLossW,installationHardwareKg:installationHardware.totalMassKg,massSignature};
- if(intraArray)Object.assign(h.installedHarnessAccounting,{externalHarnessMassKg:h.installedHarnessAccounting.totalMassKg,externalCableLengthM:graph.totalCableLengthM,externalPowerLossW:graph.installedPowerLossW,externalPhysicalCutCount:records.reduce((count,row)=>count+row.routeCuts.length,0),allocatedIntraArrayHarnessKg:intraArray.totalMassKg,allocatedIntraArrayConductorCount:intraArray.records.length*2,totalMassKg:h.installedHarnessAccounting.totalMassKg+intraArray.totalMassKg,totalCableLengthM:graph.totalCableLengthM+intraArray.totalConductorLengthM,powerLossW:graph.installedPowerLossW+sum(intraArray.records.map(record=>record.powerLossW)),energyAccounting});
+ // Distinguish individual lengths even when a pair of edits cancels out in
+ // total mass. Route planning findings and source labels are not equipment.
+ const cuts=records.flatMap(row=>row.routeCuts.map(cut=>[cut.id,cut.cutLengthM]));
+ const cutInventoryId=sha256(JSON.stringify(cuts));
+ h.installedHarnessAccounting={status,cutInventoryId,externalPhysicalCutCount:cuts.length,source:source||{kind:installed?'native-installed-routing':'preliminary-routing-model'},parents,totalMassKg:sum(records.map(r=>r.totalMassKg)),totalCableLengthM:graph.totalCableLengthM,powerLossW:graph.installedPowerLossW,installationHardwareKg:installationHardware.totalMassKg,massSignature};
+ if(intraArray)Object.assign(h.installedHarnessAccounting,{externalHarnessMassKg:h.installedHarnessAccounting.totalMassKg,externalCableLengthM:graph.totalCableLengthM,externalPowerLossW:graph.installedPowerLossW,allocatedIntraArrayHarnessKg:intraArray.totalMassKg,allocatedIntraArrayConductorCount:intraArray.records.length*2,totalMassKg:h.installedHarnessAccounting.totalMassKg+intraArray.totalMassKg,totalCableLengthM:graph.totalCableLengthM+intraArray.totalConductorLengthM,powerLossW:graph.installedPowerLossW+sum(intraArray.records.map(record=>record.powerLossW)),energyAccounting});
  const changed=oldSignature!==massSignature;
  if(changed){h.electricalMassRevision=(h.electricalMassRevision||0)+1;if(h.architecture)h.architecture=deriveArchitectureTrade(h);if(h.applicability)h.applicability=architectureApplicability(h);}
  return changed;

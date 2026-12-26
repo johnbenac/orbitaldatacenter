@@ -28,7 +28,9 @@ assert.equal(starcatcherHarnessCompatibilityKey(roundedHardware,g),compatibleKey
 assert.notEqual(starcatcherHarnessCompatibilityKey({...h,bodyWidthM:h.bodyWidthM+.000001},g),compatibleKey,
  'A changed physical envelope cannot reuse the rounded-geometry fingerprint');
 assert.notEqual(starcatcherHarnessCompatibilityKey({...h,input:{...h.input,
- missionYears:h.input.missionYears+1e-13}},g),compatibleKey,'Inputs remain exact');
+ trayKg:h.input.trayKg+1e-13}},g),compatibleKey,'Installed inputs remain exact');
+assert.equal(starcatcherHarnessCompatibilityKey({...h,input:{...h.input,
+ missionYears:h.input.missionYears+1}},g),compatibleKey,'Study duration leaves the installation unchanged');
 for(const change of [
  row=>({...row,quantity:row.quantity+1}),
  row=>({...row,cableDiameterM:row.cableDiameterM+1e-13}),
@@ -279,8 +281,9 @@ for(const change of ['mounted-route','support-material','rotor-frame']){
  assert.equal(retainedHarnessTakeoff({...h,input:{...h.input}},altered),null,change+' cannot borrow an old complete takeoff');
  assert.equal(reconcileInstalledMassFromCraft(reused,{electrical:{...actual.electrical,architecture:altered}}),false,change+' cannot adopt cuts from a different retained craft');
 }
+near(reused.launchKg,h.launchKg,'An epoch change preserves installed route mass before scene reuse');
 reconcileInstalledMassFromCraft(reused,actual);
-near(reused.launchKg,h.launchKg,'Reused scene cuts replace the mission-only model estimate');
+near(reused.launchKg,h.launchKg,'Reusing matching scene cuts preserves the installed mass');
 assert.equal(reused.installedHarnessAccounting.status,'installed-route-mass-adopted');
 
 const roundtrip=sizeDesign(JSON.parse(JSON.stringify(h.input))),roundtripGraph=buildElectricalArchitecture(roundtrip),takeoff=retainedHarnessTakeoff(roundtrip,roundtripGraph);

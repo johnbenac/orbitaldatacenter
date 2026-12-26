@@ -63,7 +63,11 @@ export function installPropulsion(p,d,g,ledger){
  }
  const nozzleR=.146*Math.sqrt(d.thrustN/850),length=.38*Math.sqrt(d.thrustN/850),spacing=Math.max(nozzleR*1.35,Math.min(.20*w,.44)),throatZ=-l*.5-.035;
  p.engines=[-1,1].map(sign=>({x:sign*spacing,y:0,z:throatZ-length,exitRadiusM:nozzleR,throatZ}));
- const h0={...g,input:d,propulsion:p,massLedger:ledger,propellantKg:d.propellantKg};
+ // Size fixed mounts at the reference installation pose and the original
+ // design growth allocation. A flight command or margin sensitivity must
+ // change the operational moment, never move a tank or an engine.
+ const datum={...d,solarTiltDeg:0,structureMargin:.15};
+ const h0={...g,input:datum,propulsion:p,massLedger:ledger,propellantKg:d.propellantKg};
  // Align the installed liquid pair to the nonconsumable transverse mass center.
  // Equalizing the full/empty lateral centers also limits the moment throughout depletion.
  for(let i=0;i<5;i++){

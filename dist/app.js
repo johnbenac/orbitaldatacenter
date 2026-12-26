@@ -2,7 +2,7 @@ import {renderAttitudeEngineering} from './attitude-engineering.js';
 import {fetchJsonAsset} from './json-asset.js';
 import {referenceCenters,referenceCenterOrder,defaultReferenceCenterId,getReferenceCenter} from './reference-centers.js';
 import {buildReferenceDesign,assessReferenceDesign,referenceAssociation} from './reference-configurations.js';
-import {renderReferenceCenters,activeReferenceStrip} from './reference-centers-ui.js';
+import {renderReferenceCenters,activeReferenceStrip,renderConfigurationInspector} from './reference-centers-ui.js';
 import {referenceBrandMarks} from './reference-branding.js';
 import {getReferenceIllustration,referenceIllustrationImage,referenceIllustrationCredit} from './reference-illustrations.js';
 import {installWorkspaceLayout} from './workspace-layout.js';
@@ -1375,6 +1375,7 @@ async function actions(a,el){switch(a){
  case 'presetshelf':goPage('designs');break;
  case 'coreview':if(modal)close();if(!['C','E','F'].includes(view.phase))switchPhase('C');chooseCamera('core');viewerInfo();break;
  case 'nav':toggleNavigation();break;
+ case 'inspect-configuration':open('Active configuration',renderConfigurationInspector(hardware,designName(view,hardware)),'inspect-configuration');break;
  case 'share':{playing=false;const url=new URL(location.href);url.hash='design='+encodeScenario(scenario());open('Share this design','<p>This link restores the installed hardware, solver, mission instant, selected view, and event. Recipients need access to this hosted site.</p><textarea class="fullwide" rows="4" id="shareurl" readonly aria-label="Shareable scenario URL">'+esc(url.href)+'</textarea><div class="dialogrow gap"><button class="btn" data-action="json">Download JSON</button><button class="btn export" data-action="copy">'+icon('clipboard-copy',14)+' Copy link</button></div>','share');break}
  case 'copy':try{await navigator.clipboard.writeText($('shareurl').value);toast('Design link copied.')}catch{$('shareurl').select();if(document.execCommand('copy'))toast('Design link copied.');else toast('Link selected. Use your browser’s copy command.')}break;
  case 'export':playing=false;exportMenu();break;case 'json':retainFile('json',scenarioBlob(scenario()),'ODC-01-scenario.json',designName(view));readyDialog('json','Download design JSON');break;case 'csv':refreshSamples(true);retainFile('csv',telemetryBlob(samples),'ODC-01-telemetry.csv',designName(view));readyDialog('csv','Download CSV');break;case 'import':if(isEditable(view.phase))$('filein').click();break;

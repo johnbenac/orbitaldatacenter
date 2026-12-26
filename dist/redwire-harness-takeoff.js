@@ -1,9 +1,9 @@
 // Exact native route takeoff for the matching Redwire reference design.
-// Geometry, interfaces, normalized inputs and routing revision must all match.
+// Geometry, interfaces, installed inputs and routing revision must all match.
 // Regenerate with scripts/capture-redwire-harness-takeoff.mjs.
 export const redwireHarnessTakeoff={
   "routingRevision": "redwire-mounted-installation-87679e8e3f20",
-  "designKey": "sha256:6ea2f408795556f188e9e5c95e958234f466dfbdeb7c260020d60a0a1493cbc1",
+  "designKey": "sha256:ca5b2c350ae6a2c6d9d1c4d14d8a73b8fefe2bd6c116a80d465c85e13a3d903f",
   "records": [
     {
       "id": "P-BAT-1/0",

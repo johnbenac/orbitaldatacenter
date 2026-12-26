@@ -31,7 +31,9 @@ for(const id of referenceCenterOrder){
  const recipe=buildReferenceDesign(id),h=sizeDesign(recipe),a=assessReferenceDesign(h),association=referenceAssociation(h);
  families.add(recipe.architectureFamily);
  assert.deepEqual(h.errors,[],id+' input validation');
- assert.deepEqual(h.input,normalizeDesign(recipe),id+' normalized round trip');
+ const {installedHarnessTakeoff,...parameters}=h.input;
+ assert.deepEqual(parameters,normalizeDesign(recipe),id+' normalized recipe round trip');
+ if(installedHarnessTakeoff)assert.deepEqual(sizeDesign(JSON.parse(JSON.stringify(h.input))).input,h.input,id+' saved installation round trip');
  assert.equal(association.id,id);assert.equal(association.revision,referenceConfigurationRevision);
  assert.equal(association.modified,false,id+' pristine reference');
  assert.ok(['meets','shortfall'].includes(a.resourceStatus),id+' explicit resource-screen outcome');
@@ -79,7 +81,9 @@ assert.equal(families.size,6,'Every current reference has an explicit physical f
 const installed=sizeDesign(buildReferenceDesign(defaultReferenceCenterId));
 assert.equal(assessReferenceDesign(installed).applicability.status,'outside_study_envelope','Published Redwire1500km must not silently widen the model applicability envelope.');
 assert.ok(['outside_study_envelope','unassessed'].includes(assessReferenceDesign(sizeDesign(buildReferenceDesign('starcloud-3'))).applicability.status),'A new large family does not inherit a qualified legacy study range.');
-assert.equal(installed.solarM2,80);assert.equal(installed.radiatorM2,10.5625);
+assert.equal(installed.solarM2,80);assert.equal(installed.input.radiatorM2,10.5625);
+assert(Math.abs(installed.radiatorSurfaceAccounting.reliefM2-.115)<1e-9);
+assert(Math.abs(installed.radiatorM2-10.4475)<1e-9,'Net radiator area includes root relief');
 assert.equal(installed.physicalArchitecture.topology.solarWingCount,2);
 assert.equal(installed.physicalArchitecture.topology.radiatorBankCount,1);
 const sourcePoint=assessReferenceDesign(installed).sourcePointComparison;
@@ -90,7 +94,18 @@ assert.equal(sourcePoint.boundary.busHeatToPlatformKW,0,'Published payload-only 
 assert.equal(sourcePoint.busSensitivity.busHeatToPlatformKW,2);
 const ai1=sizeDesign(buildReferenceDesign('starmind-ai1'));
 assert.ok(Math.abs(ai1.physicalArchitecture.dimensions.fullSolarSpanM-75)<1e-8);
-assert.ok(Math.abs(ai1.physicalArchitecture.dimensions.deployed.size[1]-30)<1e-8);
+const heightTarget=getReferenceCenter('starmind-ai1').reported.deployedHeightM.value;
+assert.equal(heightTarget,30);
+assert.equal(ai1.physicalArchitecture.definition.requestedHeightM,heightTarget);
+// Each opposed eight-leaf bank needs a 1.895 m fluid stand-off and seven 0.26 m hinge gaps.
+assert.equal(ai1.radiatorPanelsPerBank,8);
+const installedHeight=ai1.bodyHeightM+2*(1.895+ai1.radiatorLengthM+7*.26);
+const heightCheck=ai1.physicalArchitecture.checks.find(c=>c.id==='deployed-height-allocation');
+assert.ok(Math.abs(installedHeight-36.47)<1e-8);
+assert.ok(Math.abs(ai1.physicalArchitecture.dimensions.deployed.size[1]-installedHeight)<1e-8);
+assert.equal(heightCheck.actual,ai1.physicalArchitecture.dimensions.deployed.size[1]);
+assert.equal(heightCheck.required,heightTarget);
+assert.equal(heightCheck.status,'shortfall','The installed radiator clearance exceeds the archived height.');
 assert.ok(Math.abs(ai1.energySystem.electrical.bolArrayKW-210)<1e-8,'AI1 allocated technology preserves the archived aggregate generation rating.');
 assert.equal(ai1.radiatorM2,160,'Explicit model area convention is retained without adding hidden thermal area.');
 assert.equal(ai1.input.communicationsPackage,'optical-ttc');

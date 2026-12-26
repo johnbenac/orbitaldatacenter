@@ -26,7 +26,8 @@ export function starmindConstructionKey(h,architecture){
 }
 export function starmindConstructionConfiguration(h,architecture){
  const geometry=constructionProjection(h,architecture);
- geometry.input.solarTiltDeg=h.input?.solarTiltDeg;
+ // The compiled fixed installation is routed at the neutral deployment pose.
+ geometry.input.solarTiltDeg=0;
  geometry.solarRootCollector=h.solarRootCollector;
  geometry.solarRootOffsetM=h.solarRootOffsetM;
  geometry.solarTipGapM=h.solarTipGapM;

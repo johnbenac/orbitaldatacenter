@@ -682,7 +682,7 @@ export function reconcileInstalledMassFromCraft(h,craft){
  const graph=buildElectricalArchitecture(h),actual=craft.electrical.architecture;
  const key=g=>canonical(g.harnesses.map(a=>[a.id,a.quantity,a.connectorTypeId,a.wire.areaMM2,a.cableDiameterM,a.bendRadiusM]));
  if(key(graph)!==key(actual))return false;
- if(['starmind-cross','heatlift-study'].includes(h.architectureFamilyId)&&installedElectricalLayoutKey(graph)!==installedElectricalLayoutKey(actual))return false;
+ if(graph.configurationId!==actual.configurationId||installedElectricalLayoutKey(graph)!==installedElectricalLayoutKey(actual))return false;
  const before=h.electricalMassRevision||0;
  const records=craft.electrical.routing.lines.map(line=>({id:line.id,harnessId:line.r.spec.id,lengthM:line.restLengthM,minimumBendRadiusM:line.minimumStaticBendM,...installedLinePlanningAssessment(line)}));
  reconcileInstalledElectricalRouting(graph,records,{source:{kind:'current-scene-installed-route-takeoff'}});

@@ -35,7 +35,8 @@ function headroom(c){
  if(!sign)return '';
  const delta=sign*(c.actual-c.required);
  if(delta===0)return '<span>At threshold</span>';
- return '<span>'+(delta<0?'Gap ':'Headroom ')+value(Math.abs(delta),c.unit)+'</span>';
+ const unit=c.unit==='%'?(Math.abs(delta)===1?'percentage point':'percentage points'):c.unit;
+ return '<span>'+(delta<0?'Gap ':'Headroom ')+value(Math.abs(delta),unit)+'</span>';
 }
 function checkRow(c){
  const test=c.status==='not_applicable'?'Outside this case':c.actual==null?'No result':'Result '+value(c.actual,c.unit);

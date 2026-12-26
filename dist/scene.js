@@ -17,6 +17,7 @@ import {createLaunchSiteView} from './launch-site-view.js';
 import {makeLaunch} from './launch-scene.js';
 import {positionLiveCraft} from './launch-craft-placement.js';
 import {makeCraft} from './craft.js';
+import {installHarnessSteps} from './electrical-harness-scene.js';
 import {buildElectricalArchitecture,reconcileInstalledMassFromCraft,installedElectricalLayoutKey} from './electrical-architecture.js';
 import {supportsInstalledHarnessMass} from './installed-harness-mass.js';
 import {createPointingGuide,pointingGeometry,pointingViewAllowed} from './pointing-guide.js';
@@ -91,7 +92,29 @@ function disposeGroup(group){
  group.traverse(obj=>{if(obj.geometry&&!obj.geometry.userData.shared)geometries.add(obj.geometry);for(const m of [].concat(obj.material||[]))if(!m.userData.shared){materials.add(m);for(const value of Object.values(m))if(value?.isTexture&&!value.userData.shared)textures.add(value);}});
  for(const item of [...geometries,...materials,...textures])item.dispose();
 }
-export function createScene(container,{onPick=()=>{},onOpenPart=null,getPartInfo=null,onHover=()=>{},onThermalScale=()=>{},onCameraModeChange=()=>{},onCameraFrameChange=()=>{},onDetailChange=()=>{}}={}){
+// Use the synchronous builder's same installation sequence, but give the
+// browser time to paint and handle navigation between individual routes.
+// Never attach partially planned hardware to the interactive scene.
+export async function prepareOpeningCraft(h,progress){
+ if(!await progress('Building the spacecraft structure…'))return null;
+ const base=makeCraft(h,{installElectrical:false,planFluidRoutes:false});
+ let keep=false;
+ try{
+  if(!await progress('Preparing electrical and fluid connections…'))return null;
+  const steps=installHarnessSteps(base,h);
+  let result=steps.next();
+  while(!result.done){
+   if(!await progress(result.value))return null;
+   result=steps.next();
+  }
+  if(!await progress('Checking the installed fluid routes…'))return null;
+  const installed=result.value;
+  installed.replanFluidConnections?.({otherRoutes:installed.electrical.routing.snapshot().routes,reservedObstacles:installed.electrical.routing.fluidPlanningReservations});
+  keep=true;
+  return installed;
+ }finally{if(!keep)disposeGroup(base.root);}
+}
+export function createScene(container,{openingCraft=null,onPick=()=>{},onOpenPart=null,getPartInfo=null,onHover=()=>{},onThermalScale=()=>{},onCameraModeChange=()=>{},onCameraFrameChange=()=>{},onDetailChange=()=>{}}={}){
  let cv=document.createElement('canvas');cv.style.cssText='display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline:none';cv.setAttribute('aria-label','Interactive 3D view. Left drag rotates. Middle drag pans. Scroll zooms. Two fingers pan or pinch. Arrow keys rotate, Shift and arrows pan, plus and minus zoom. Home resets this camera.');cv.tabIndex=0;container.append(cv);let renderer,gpu=true;try{if(new URLSearchParams(globalThis.location?.search).get('renderer')==='cpu')throw Error();let context=cv.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance'})||cv.getContext('webgl',{alpha:true,antialias:true,powerPreference:'high-performance'});if(!context)throw Error();renderer=new T.WebGLRenderer({canvas:cv,context,alpha:true,antialias:true});renderer.setClearColor(0x0a1018,0);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.16;}catch{gpu=false;if(cv.getContext('2d')===null){let fresh=cv.cloneNode();cv.replaceWith(fresh);cv=fresh;}renderer=softRenderer(cv);}
  const launchRendering=createLaunchRendering(renderer,gpu),siteView=createLaunchSiteView(container);
  container.setAttribute('data-renderer',gpu?'webgl':'canvas');
@@ -110,7 +133,7 @@ export function createScene(container,{onPick=()=>{},onOpenPart=null,getPartInfo
  const thermalEnabled=()=>captureAppearance?.thermal??layers.includes('thermal');
  const pointingEnabled=()=>layers.includes('pointing')&&captureAppearance?.guides!==false;
  let launchLens='wide',padConnection=null,bayLens='overview',bayLabels=true,commBench='sband',processingState=null;
- let domain='',phase='',focus='',craftFocus=null,launchFocus=null,custody=null,stagingBounds=null,chapter='',launch=null,launchKey='',launchFrame=null;let view='spacecraft',size,h={},s={},craft=null,pose={spacecraft:[...defaultPose.spacecraft,1],core:[...defaultPose.core,1],orbit:[...defaultPose.orbit,1],launch:[...defaultPose.launch,1],bay:[...defaultPose.bay,1]},w=0,ht=0,selected='',layers=[],annotation=new T.Group(),selection=new T.Group(),arrowSig='',pickables=[],raf=0,alive=true,orbitSig='',stationSig='',lastPaint=0,frameKey='',meshKey='',overlayStale=true;
+ let domain='',phase='',focus='',craftFocus=null,launchFocus=null,custody=null,stagingBounds=null,chapter='',launch=null,launchKey='',launchFrame=null;let view='spacecraft',size,h={},s={},craft=null,pose={spacecraft:[...defaultPose.spacecraft,1],core:[...defaultPose.core,1],orbit:[...defaultPose.orbit,1],launch:[...defaultPose.launch,1],bay:[...defaultPose.bay,1]},w=0,ht=0,selected='',layers=[],annotation=new T.Group(),selection=new T.Group(),arrowSig='',raf=0,alive=true,orbitSig='',stationSig='',lastPaint=0,frameKey='',meshKey='',overlayStale=true;
  const pan=Object.fromEntries(Object.keys(defaultPose).map(k=>[k,V()]));let halfAtFocus=1,zoomFloor=.25;
  const cameraTarget=V(),annotationTargets=new Map(),annotationRecords=new Map();
  const partMenu=createScenePartMenu(container,{returnFocus:cv});
@@ -662,14 +685,23 @@ export function createScene(container,{onPick=()=>{},onOpenPart=null,getPartInfo
    tags.append(el);
   }
  }
+ // Let each controller retire active variants and cancel its wake on hide.
+ // Only a visible tree needs further mesh discovery and projected-size tests.
+ const visibleDetails=new WeakSet();
+ function updateDetail(detail,enabled,options){
+  if(!detail)return;
+  if(enabled)visibleDetails.add(detail);
+  else if(!visibleDetails.delete(detail))return;
+  detail.update({...options,enabled});
+ }
  function updateHardwareDetail(){
   const inspect=activeProcessing()?.domain||focus;
   const parts=selected?[selected]:(inspect==='thermal'?['radiator','compute','battery','propellant']:(domainSceneSpecs[inspect]?.parts||[]));
   const objects=new Set();if(detailFocus)objects.add(detailFocus);
   if(inBay()&&launch?.bay?.station&&(bayLens==='equipment'||inspect&&!['conops','orbit','launch','launcher'].includes(inspect)))objects.add(launch.bay.station);
   const options={camera,width:w,height:ht,mode:detailMode,focusedObjects:objects,focusedParts:parts,surface:'scene',thermal:thermalEnabled(),frameMs:renderCostMs,motionKey:s.t+'/'+(processingState?.progress??'')};
-  craftDetail?.update({...options,enabled:craftGroup.visible&&view!=='orbit'});
-  launchDetail?.update({...options,enabled:view==='launch'&&!!launch?.root.visible});
+  updateDetail(craftDetail,craftGroup.visible&&view!=='orbit',options);
+  updateDetail(launchDetail,view==='launch'&&!!launch?.root.visible,options);
   const states=[craftDetail?.stats(),launchDetail?.stats()].filter(Boolean),high=states.reduce((n,x)=>n+x.activeHigh,0),medium=states.reduce((n,x)=>n+x.activeMedium,0),pending=states.reduce((n,x)=>n+x.pending,0);
   const refined=high+medium,triangles=states.reduce((n,x)=>n+x.triangles,0),calls=states.reduce((n,x)=>n+x.drawCalls,0);
   container.dataset.hardwareDetail=detailMode;container.dataset.detailRefined=String(refined);container.dataset.detailTriangles=String(triangles);container.dataset.detailDrawCalls=String(calls);
@@ -696,7 +728,7 @@ export function createScene(container,{onPick=()=>{},onOpenPart=null,getPartInfo
    earthAppearance.update(eci(s.sunECI),s.t);
    if(gpu){renderer.autoClear=false;renderer.clear();renderer.render(backdrop.scene,backdrop.camera);renderer.clearDepth();renderer.render(scene,camera);renderer.autoClear=true;}
    else{renderer.render(backdrop.scene,backdrop.camera);renderer.render(scene,camera,true);}
-  }else renderer.render(scene,camera);if(container.dataset){if(container.dataset.renderedReferenceCenter!==h.input?.referenceCenterId)container.dataset.firstRenderMs=String(performance.now());container.dataset.renderedFrames=String(Number(container.dataset.renderedFrames||0)+1);container.dataset.renderedReferenceCenter=h.input?.referenceCenterId||'';container.dataset.renderedRouting=craft?.electrical?.routing?.constructionOnly?'compiled-native':'analysis';}renderCostMs=performance.now()-renderStarted;const earthState=view==='orbit'?earthAppearance.state:earthObserver.state,earthLoading=(view==='orbit'||skyVisible())&&earthState.loading;earthStatus.hidden=!earthLoading;if(earthLoading){const detail=earthState.detail,message=!earthState.baseReady?'Loading Earth imagery…':detail?.requestedPages?`Refining Earth detail · ${detail.completedPages}/${detail.requestedPages} regions`:'Loading Earth surface detail…';if(earthStatus.textContent!==message)earthStatus.textContent=message;}if(hoverHit&&hoverHit.t!==s.t&&!drag)hoverPart({clientX:hoverHit.x,clientY:hoverHit.y});lastPaint=performance.now();if(recording&&!captureInProgress)recordPaint();}
+  }else renderer.render(scene,camera);if(container.dataset){if(container.dataset.renderedReferenceCenter!==h.input?.referenceCenterId)container.dataset.firstRenderMs=String(performance.now());container.dataset.renderedFrames=String(Number(container.dataset.renderedFrames||0)+1);container.dataset.renderedReferenceCenter=h.input?.referenceCenterId||'';container.dataset.renderedRouting=craft?.electrical?.routing?.constructionOnly?'compiled-native':'analysis';}renderCostMs=performance.now()-renderStarted;const earthState=view==='orbit'?earthAppearance.state:earthObserver.state,earthLoading=(view==='orbit'||skyVisible())&&earthState.loading;earthStatus.hidden=!earthLoading;if(earthLoading){const detail=earthState.detail,message=!earthState.baseReady?'Loading Earth imagery…':detail?.requestedPages?`Refining Earth detail · ${detail.completedPages}/${detail.requestedPages} regions`:'Loading Earth surface detail…';if(earthStatus.textContent!==message)earthStatus.textContent=message;}if(hoverFrame===null&&hoverHit&&hoverHit.t!==s.t&&!drag)hoverPart({clientX:hoverHit.x,clientY:hoverHit.y});lastPaint=performance.now();if(recording&&!captureInProgress)recordPaint();}
  function request(feedback=false){if(!alive)return;captureRevision++;captureAppearance?.onChange?.(captureRevision);if(feedback)siteView.pending();if(raf)return;raf=requestAnimationFrame(feedback&&!gpu?()=>{raf=requestAnimationFrame(render);}:render);}
  function resize(){
   const r=container.getBoundingClientRect();w=Math.floor(r.width);ht=Math.floor(r.height);
@@ -961,7 +993,7 @@ export function createScene(container,{onPick=()=>{},onOpenPart=null,getPartInfo
  function positionVehicle(){
   positionLiveCraft(craftGroup,{view,launch,launchFrame,state:s,hardware:h,fitHalfHeight:Math.max(size.fitHeight*.5,size.fitWidth*.5/(w/Math.max(1,ht)))});
  }
- function update(hardware,snapshot){if(!hardware||!snapshot)return;const previousHardware=h;h=hardware;s=snapshot;flightFrame=flightFrames(s);let k=[hardwareElectricalLayoutKey(h),h.architectureFamilyId||h.input.architectureFamily,h.physicalArchitecture?.revision,h.input.architectureSpanM,h.input.architectureHeightM,h.input.pv,h.input.coating,h.input.communicationsPackage,h.trays,h.storageTB,h.input.diskModuleTB,h.bodyLengthM,h.bodyWidthM,h.bodyHeightM,h.wingLengthM,h.wingWidthM,h.radiatorLengthM,h.radiatorWidthM,h.radiatorPanelsPerBank,h.input.kaDishM,h.input.opticalApertureM,h.tankVolumeL,h.fuelKg,h.oxidizerKg,h.input.thrustN,h.input.engine,...h.propulsion.tanks.flatMap(o=>[o.x,o.y,o.z,o.volumeL]),...h.propulsion.engines.map(o=>o.x+','+o.z)].join('/');if(k!==meshKey){partMenu.close();if(craft){craftDetail?.dispose();craftDetail=null;detailFocus=null;craftSkin?.destroy();craftSkin=null;craftFocus?.destroy();craftFocus=null;custody?.destroy();custody=null;craftGroup.remove(craft.root);disposeGroup(craft.root);}meshKey=k;craft=makeCraft(h,{routingMode:['starmind-cross','heatlift-study'].includes(h.architectureFamilyId)?'construction':'analysis'});craftDetail=createHardwareDetail(craft.root,{family:'flight',hardware:h,renderer,gpu,onWake:()=>request()});craftGroup.add(craft.root);let span=Math.max(craft.wingspan,craft.spanZ);size={span,fitWidth:Math.max(craft.wingspan*1.05,craft.spanZ*.60),fitHeight:Math.max(craft.wingspan*.29+craft.spanZ*.36,span*.48)};pickables=[craft.root];overlayStale=true;}else if(previousHardware!==h&&supportsInstalledHarnessMass(h)){reconcileInstalledMassFromCraft(h,craft);}
+ function update(hardware,snapshot){if(!hardware||!snapshot)return;const previousHardware=h;h=hardware;s=snapshot;flightFrame=flightFrames(s);let k=[hardwareElectricalLayoutKey(h),h.architectureFamilyId||h.input.architectureFamily,h.physicalArchitecture?.revision,h.input.architectureSpanM,h.input.architectureHeightM,h.input.pv,h.input.coating,h.input.communicationsPackage,h.trays,h.storageTB,h.input.diskModuleTB,h.bodyLengthM,h.bodyWidthM,h.bodyHeightM,h.wingLengthM,h.wingWidthM,h.radiatorLengthM,h.radiatorWidthM,h.radiatorPanelsPerBank,h.input.kaDishM,h.input.opticalApertureM,h.tankVolumeL,h.fuelKg,h.oxidizerKg,h.input.thrustN,h.input.engine,...h.propulsion.tanks.flatMap(o=>[o.x,o.y,o.z,o.volumeL]),...h.propulsion.engines.map(o=>o.x+','+o.z)].join('/');if(k!==meshKey){partMenu.close();if(craft){craftDetail?.dispose();craftDetail=null;detailFocus=null;craftSkin?.destroy();craftSkin=null;craftFocus?.destroy();craftFocus=null;custody?.destroy();custody=null;craftGroup.remove(craft.root);disposeGroup(craft.root);}meshKey=k;craft=openingCraft||makeCraft(h,{routingMode:['starmind-cross','heatlift-study'].includes(h.architectureFamilyId)?'construction':'analysis'});openingCraft=null;craftDetail=createHardwareDetail(craft.root,{family:'flight',hardware:h,renderer,gpu,onWake:()=>request()});craftGroup.add(craft.root);let span=Math.max(craft.wingspan,craft.spanZ);size={span,fitWidth:Math.max(craft.wingspan*1.05,craft.spanZ*.60),fitHeight:Math.max(craft.wingspan*.29+craft.spanZ*.36,span*.48)};overlayStale=true;}else if(previousHardware!==h&&supportsInstalledHarnessMass(h)){reconcileInstalledMassFromCraft(h,craft);}
  updateLaunch();syncRotationMode();navReadings=orbitVectorsAvailable(view,s)&&flightFrame&&!(view==='launch'&&launchFrame?.reference)?orbitVectorReadings(s):[];actuate();stagingBounds=chapter!=='commissioning'&&s.deployment<.995&&s.deployment>.0001?new T.Box3().setFromObject(craft.root):null;if(overlayStale||layers.length||domainSceneSpecs[focus]?.vectors?.length||['attitude','prop'].includes(focus)){arrows();overlayStale=false;}if(selected)selectionBox();updateOrbit();positionVehicle();updatePointing();orbit.visible=view==='orbit';setBg();updateThermal();request();}
  function setView(v){const next=cameraView(v);if(next===view&&craft)return;partMenu.close();detailFocus=null;cancelGestures();if(hoverHit)leave({clientX:hoverHit.x,clientY:hoverHit.y});view=next;setBg();if(craft)update(h,s);else request();}
  function thermalRow(hit){return (!focus||focus==='thermal'||thermalEnabled())&&hit?.node?(s.thermalQualification||[]).find(r=>r.id===hit.node)||null:null;}
@@ -990,13 +1022,22 @@ export function createScene(container,{onPick=()=>{},onOpenPart=null,getPartInfo
   refreshLegend();
  }
  const ray=new T.Raycaster(),pointer=new T.Vector2(),touches=new Map();let drag=null;
+ // Three's recursive raycast tests invisible subtrees too. Recollect visible
+ // candidates for each query so toggled layers and refined meshes stay pickable.
+ const pickables=[];
+ function collectPickable(o){
+  if(o.isMesh&&!o.material?.userData?.domainGhost&&!o.userData.sceneFlow)pickables.push(o);
+ }
  function partAt(e){
   if(!craft||view==='orbit')return null;
   const bounds=cv.getBoundingClientRect();if(!bounds.width||!bounds.height)return null;
   pointer.set(2*(e.clientX-bounds.left)/bounds.width-1,1-2*(e.clientY-bounds.top)/bounds.height);ray.setFromCamera(pointer,camera);
   const target=view==='launch'&&launch?.root.visible?launch.root:craft.root,reference=target===launch?.root&&launchFrame?.reference;
-  for(const hit of ray.intersectObjects(target===launch?.root&&craftGroup.visible?[target,craft.root]:[target],true)){
-   if(!hit.object.isMesh||hit.object.material?.userData.domainGhost||hit.object.userData.sceneFlow)continue;
+  if(target===launch?.root)target.traverseVisible(collectPickable);
+  if(craftGroup.visible)craft.root.traverseVisible(collectPickable);
+  const hits=ray.intersectObjects(pickables,false);
+  pickables.length=0;
+  for(const hit of hits){
    const source=detailSource(hit.object);let obj=source,room=false,visible=true,surface=false;
    while(obj){if(!obj.visible){visible=false;break;}if(obj===launch?.parts.facility)room=true;if(obj.userData.bayWall||Number.isFinite(obj.userData.floorY))surface=true;obj=obj.parent;}
    if(!visible)continue;
@@ -1010,6 +1051,19 @@ export function createScene(container,{onPick=()=>{},onOpenPart=null,getPartInfo
    }
    if(selection.id)return {id:selection.id,node:reference?null:source.userData.thermalNode,selection,point,object:source};
   }return null;
+ }
+ let hoverFrame=null,hoverPoint=null;
+ function cancelHover(){
+  if(hoverFrame!==null)cancelAnimationFrame(hoverFrame);
+  hoverFrame=hoverPoint=null;
+ }
+ function queueHover(e){
+  if(!alive||partMenu.isOpen||view==='orbit')return;
+  hoverPoint={clientX:e.clientX,clientY:e.clientY};
+  if(hoverFrame===null)hoverFrame=requestAnimationFrame(()=>{
+   const point=hoverPoint;hoverFrame=hoverPoint=null;
+   if(alive&&!drag&&point)hoverPart(point);
+  });
  }
  function hoverPart(e){if(partMenu.isOpen)return;const hit=partAt(e);if(hit||hoverHit)onHover(hit?.id||null,e.clientX,e.clientY,thermalRow(hit));hoverHit=hit?{...hit,x:e.clientX,y:e.clientY,t:s.t}:null;refreshLegend();cv.style.cursor=hit?'pointer':'grab';}
  const partNames={solar:'Solar array',radiator:'Radiator bank',compute:'Compute trays',storage:'Persistent storage',battery:'Battery packs',propellant:'Propellant tank',propulsion:'Chemical engine',cmg:'CMG cluster',communications:'Communications terminal',structure:'Vehicle structure',launcher:'Launch vehicle',fairing:'Payload fairing',payload:'Stowed spacecraft',adapter:'Payload adapter',pad:'Launch site hardware',avionics:'Flight avionics',torquer:'Magnetic torquer'};
@@ -1059,7 +1113,7 @@ export function createScene(container,{onPick=()=>{},onOpenPart=null,getPartInfo
   if(entry.instrument&&!selection.category)selection.category='flight';
   showPartActions({selection,annotationId:id,point:point.clone(),object},e,button||cv);
  }
- function leave(e){if(hoverHit){hoverHit=null;onHover(null,e.clientX,e.clientY,null);refreshLegend();}}
+ function leave(e){cancelHover();if(hoverHit){hoverHit=null;onHover(null,e.clientX,e.clientY,null);refreshLegend();}}
  function panBasis(){
   setCamera();const perPx=2*halfAtFocus/Math.max(1,ht);
   const inverse=cameraPanFrame.clone().invert();
@@ -1077,7 +1131,7 @@ export function createScene(container,{onPick=()=>{},onOpenPart=null,getPartInfo
  }
  const annotationButton=e=>e.target?.closest?.('[data-scene-anchor]');
  function touchPair(){const pts=Array.from(touches.values()),a=pts[0],b=pts[1];return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,distance:Math.max(2,Math.hypot(a.x-b.x,a.y-b.y))};}
- function cancelGestures(){drag=null;touches.clear();gestureRing.hidden=true;cv.style.cursor='grab';}
+ function cancelGestures(){cancelHover();drag=null;touches.clear();gestureRing.hidden=true;cv.style.cursor='grab';}
  function rotationDrag(id,x,y,suppressPick=false){
   const key=poseKey();setCamera();
   const ball=freeOrbit?beginTrackball(x,y,cv.getBoundingClientRect(),orbitalTurns[key]):null;
@@ -1141,7 +1195,7 @@ export function createScene(container,{onPick=()=>{},onOpenPart=null,getPartInfo
   cv.style.cursor='grabbing';
  }
  function move(e){
-  if(!drag){if(e.pointerType!=='touch')hoverPart(e);return;}
+  if(!drag){if(e.pointerType!=='touch')queueHover(e);return;}
   if(e.pointerType==='touch'&&touches.has(e.pointerId))touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(drag.mode==='touch'){
    if(touches.size<2)return;const q=touchPair();panTo(drag.basis,q.x-drag.x,q.y-drag.y);zoomTo(drag.zoom*q.distance/drag.distance);return;
@@ -1220,7 +1274,9 @@ export function createScene(container,{onPick=()=>{},onOpenPart=null,getPartInfo
   setProcessingState(state){
    const old=activeProcessing()?.id;processingState=state?{...state,progress:clamp(Number(state.progress)||0,0,1)}:null;
    if(launch?.bay)launch.bay.setProcessingState(processingState?{...processingState,enabled:processingState.enabled!==false&&s.t<=-3000&&!!inBay()}:null);
-   if(old!==activeProcessing()?.id&&craft){bayFit=null;actuate();updateThermal();}
+   // bayWorkFit already keys on the launch, station and bay time. Keep
+   // its framing when only the rehearsal changes on the same hardware.
+   if(old!==activeProcessing()?.id&&craft){actuate();updateThermal();}
    request();
   },
   setSignalPlayback(value){const next=Math.sign(Number(value))||0;if(next!==signalPlaying){signalPlaying=next;signalStamp=performance.now();request();}},
@@ -1293,6 +1349,6 @@ resetCamera,resize,captureFrame,captureStatus,captureSettings,beginCaptureAppear
   setControlLoop(id){const next=['body','surfaces','terminal'].includes(id)?id:'executive';if(controlLoop===next)return;controlLoop=next;if(craft&&focus==='software'){updatePointing();request();}},
   setOverlays(ids=[]){const next=Array.from(ids);if(layers.length===next.length&&next.every((v,i)=>v===layers[i]))return;layers=next;if(craft){arrows();updatePointing();if(view==='orbit')updateOrbit();updateThermal();}request();},
   highlight(id){const next=pickAliases[id]??id??'';if(!next||selectedHit&&selectedHit.id!==id)selectedHit=null;if(next===selected)return;selected=next;if(craft){actuate();selectionBox();updatePointing();updateThermal();}request();},
-  destroy(){alive=false;partMenu.destroy();releaseMaterialUpdates();if(recording)releaseRecording(recording);capturePreparation=null;ro.disconnect();cancelAnimationFrame(raf);for(const [type,handler] of Object.entries(overlayEvents))container.removeEventListener(type,handler);annotationTargets.clear();annotationRecords.clear();craftDetail?.dispose();launchDetail?.dispose();craftSkin?.destroy();launchSkin?.destroy();craftFocus?.destroy();launchFocus?.destroy();custody?.destroy();legend.destroy();craftGroup.remove(pointingGuide.group);pointingGuide.destroy();scene.remove(navigation.group,signals.group);navigation.destroy();signals.destroy();launch?.ground?.environment?.dispose?.();disposeGroup(scene);launchRendering.dispose();siteView.destroy();backdrop.dispose();earthObserver.dispose();earthAppearance.dispose();earthStatus.remove();stationMat.dispose();renderer.dispose();triad.remove();gestureRing.remove();cv.remove();tags.remove();annotationTags.remove();}
+  destroy(){alive=false;cancelHover();partMenu.destroy();releaseMaterialUpdates();if(recording)releaseRecording(recording);capturePreparation=null;ro.disconnect();cancelAnimationFrame(raf);for(const [type,handler] of Object.entries(overlayEvents))container.removeEventListener(type,handler);annotationTargets.clear();annotationRecords.clear();craftDetail?.dispose();launchDetail?.dispose();craftSkin?.destroy();launchSkin?.destroy();craftFocus?.destroy();launchFocus?.destroy();custody?.destroy();legend.destroy();craftGroup.remove(pointingGuide.group);pointingGuide.destroy();scene.remove(navigation.group,signals.group);navigation.destroy();signals.destroy();launch?.ground?.environment?.dispose?.();disposeGroup(scene);launchRendering.dispose();siteView.destroy();backdrop.dispose();earthObserver.dispose();earthAppearance.dispose();earthStatus.remove();stationMat.dispose();renderer.dispose();triad.remove();gestureRing.remove();cv.remove();tags.remove();annotationTags.remove();}
  };
 }

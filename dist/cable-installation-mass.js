@@ -116,6 +116,13 @@ function installedFrame(h,frame,deployment,attitude){
  const layout=deploymentLayout(h),descriptor=layout.descriptors.find(part=>part.type==='rad'),pose=leafPose(layout,descriptor,deployment,h.input.solarTiltDeg,attitude),axes=leafAxes(pose);
  return {axes,origin:[pose.x,pose.y,pose.z].map((value,axis)=>value+.06*axes[1][axis])};
 }
+// The payload can be stationary while the wings and antenna move. Reuse
+// only the last installed pose of an adopted schedule, without rounding or
+// collapsing signed zeros. A new schedule or electrical revision drops it.
+const sameVector=(a,b)=>a.every((value,i)=>Object.is(value,b[i]));
+function sameFrame(a,b){
+ return b&&sameVector(a.origin,b.origin)&&a.axes.every((axis,i)=>sameVector(axis,b.axes[i]));
+}
 const opticsElementCache=new WeakMap(),installationElementCache=new WeakMap();
 // Hardware schedules are immutable between adoptions. Keep body-fixed pieces
 // in their installed frame once; an electrical takeoff revision or a replaced
@@ -146,7 +153,12 @@ export function workerOpticsMassElements(h,deployment=1,attitude=null,{movingOnl
   cached={optics,placements:optics.placements,massRevision:revision,massKg:optics.massKg,entries,fixed:entries.every(entry=>entry.fixed)?entries.flatMap(entry=>entry.fixed):null};opticsElementCache.set(h,cached);
  }
  if(cached.fixed)return movingOnly?[]:cached.fixed;
- return framedElements(cached.entries,deployment,attitude,h,movingOnly);
+ const payload=installedFrame(h,'payload',deployment,attitude);
+ if(!sameFrame(payload,cached.pose?.payload)){
+  const all=framedElements(cached.entries,deployment,attitude,h,false,{payload});
+  cached.pose={payload,all,moving:all.filter(part=>part.moving)};
+ }
+ return movingOnly?cached.pose.moving:cached.pose.all;
 }
 
 function installationElements(h,movingOnly=false){
@@ -167,7 +179,9 @@ function installationElements(h,movingOnly=false){
    return {entries,group:{partId:part.id,fixed,moving:[],order}};
   });
   const hasMoving=records.some(record=>record.entries.length),groups=new Map(records.map(record=>[record.group.partId,record.group]));
-  cached={hardware,parts,massRevision:revision,records,groups,hasMoving,
+  // Hardware with solar rotors also depends on the independent wing frames.
+  const payloadOnly=hasMoving&&!records.some(record=>record.entries.some(entry=>entry.motion));
+  cached={hardware,parts,massRevision:revision,records,groups,hasMoving,payloadOnly,
    fixed:hasMoving?null:records.flatMap(record=>record.group.fixed)};
   installationElementCache.set(h,cached);
  }
@@ -182,9 +196,15 @@ function installationElements(h,movingOnly=false){
 export function cableInstallationMassGroups(h,deployment=1,attitude=null){
  const cached=installationElements(h);if(!cached)return new Map();
  if(!cached.hasMoving)return cached.groups;
- const frames={},groups=new Map();
+ const frames={};
+ if(cached.payloadOnly){
+  frames.payload=installedFrame(h,'payload',deployment,attitude);
+  if(sameFrame(frames.payload,cached.pose?.payload))return cached.pose.groups;
+ }
+ const groups=new Map();
  for(const {entries,group} of cached.records)groups.set(group.partId,entries.length?
   {...group,moving:framedElements(entries,deployment,attitude,h,false,frames)}:group);
+ if(cached.payloadOnly)cached.pose={payload:frames.payload,groups};
  return groups;
 }
 
@@ -194,6 +214,10 @@ export function cableInstallationMassElements(h,deployment=1,attitude=null,{movi
  const cached=installationElements(h,movingOnly);if(!cached)return [];
  if(movingOnly){
   if(!cached.hasMoving)return [];
+  if(cached.payloadOnly){
+   const groups=cableInstallationMassGroups(h,deployment,attitude);
+   return cached.pose.moving??=[...groups.values()].flatMap(group=>group.moving);
+  }
   const frames={};return cached.records.flatMap(({entries})=>entries.length?
    framedElements(entries,deployment,attitude,h,false,frames):[]);
  }

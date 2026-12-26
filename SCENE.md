@@ -220,3 +220,34 @@ its prior freshness lifetime until it is revalidated; the new policy cannot
 replace an already running module graph. An existing stale tab may need a hard
 reload to retrieve the policy and current code. If worker code remains stale,
 empty the browser cache and reload.
+
+## Redwire workbench startup
+
+The preview worker can open the first day of the unchanged Redwire 8 kW study
+from a packed snapshot. The worker checks the complete normalized input, day,
+scope, cache state and file digest. Other cases, damaged records, timeouts and
+browsers without the required decoder use the existing simulation path. The
+asset carries the day and its prepared power, service and thermal results.
+The worker still handles edits and full analyses locally.
+
+The model and reference source digest is checked by the design suite. After
+updating simulation dependencies, finish any affected native construction and
+takeoff builds above first. Then regenerate the Redwire day with Node 22 and
+refresh the offline inventory. The day builder compares the unpacked record
+against a fresh solve before writing it.
+
+```sh
+node scripts/build-first-day.mjs
+python3 scripts/package-opening.py
+node redwire-opening-checks.mjs
+node scene-performance-checks.mjs
+```
+
+For CSS-only changes, edit the original stylesheets and rerun
+`python3 scripts/package-opening.py`. The list in that script preserves the
+cascade. The production site still adds its own stylesheet after the bundle.
+
+The opening view checks the Redwire routing proposals against current solids
+and installed lines. It yields between routes, discards work after a change of
+hardware or navigation away from the scene, and reuses the completed craft
+for the first frame. Explicit analysis keeps the synchronous construction path.

@@ -1,7 +1,8 @@
 import {roundedConnectionRoute,routeLength} from './connection-routes.js';
-import {routeClearance,auditRoutes,simplifyCollisionPolyline} from './routing-audit.js';
+import {createPlanningScreen,auditRoutes,simplifyCollisionPolyline} from './routing-audit.js';
 import {serviceRoutingPresets} from './routing-service-presets.js';
-const presets=new Map(serviceRoutingPresets.map(x=>[x.key,x.allocation]));
+const presets=new Map(serviceRoutingPresets.filter(x=>!x.redwireReference).map(x=>[x.key,x.allocation]));
+const redwireServices=new Map(serviceRoutingPresets.filter(x=>x.redwireReference).map(x=>[x.key,x.allocation]));
 export const serviceRoutingObservations=new Map();
 
 const add=(a,b,k=1)=>a.map((x,i)=>x+k*b[i]),sub=(a,b)=>add(a,b,-1),norm=a=>Math.hypot(...a),unit=a=>a.map(x=>x/(norm(a)||1)),dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
@@ -99,46 +100,57 @@ export function matingReservoirSweptObstacles(allocation,{id,radiusM,clearanceM=
  return {ok:true,issues:[],obstacles,proof:{fromTravelM:F,toTravelM:T,sourceSegments:base.length-1,stationarySegments,movingSegments:obstacles.length-stationarySegments,maximumDisplacementM,minimumTangentBudgetM,maximumNumericalErrorM,maximumCornerResidualM,coordinateRoundoffM,bufferQuantizationBoundM,bufferPaddingM,paddingM,basis:'Analytic affine control coefficients, constant edge directions and full-stroke tangent budgets keep every fillet at its allocated radius. Every centreline segment lies in the convex hull of its two endpoints at the four withdrawal extremes; oriented boxes enclose that hull plus jacket, allocated clearance and bounded Float64/Float32 numerical padding. Fixed segments retain capsules. No isotropic stroke inflation is used.'}};
 }
 
-export function allocateMatingReservoir(input,{id,bendRadiusM,radiusM,fromNormal,toNormal,fromTravelM=0,toTravelM=0,obstacles=[],otherRoutes=[],clearanceM=.002,allowNewLoop=true,allowEndpointExtension=true}={}){
+export function allocateMatingReservoir(input,{id,redwireReference=false,bendRadiusM,radiusM,fromNormal,toNormal,fromTravelM=0,toTravelM=0,obstacles=[],otherRoutes=[],clearanceM=.002,allowNewLoop=true,allowEndpointExtension=true}={}){
  const originalOtherRoutes=otherRoutes;otherRoutes=otherRoutes.map(r=>({...r,points:simplifyCollisionPolyline(r.points,2e-6),radiusM:r.radiusM+2e-6}));
  const controls=compact(input),candidates=matingReservoirCandidates(controls),axes=[[1,0,0],[0,1,0],[0,0,1]];
- const cacheKey=JSON.stringify([controls,bendRadiusM,radiusM,unit(fromNormal),unit(toNormal),fromTravelM,toTravelM,clearanceM]),legacyKey=JSON.stringify([controls,bendRadiusM,radiusM,unit(sub(controls[1],controls[0])),unit(sub(controls.at(-2),controls.at(-1))),fromTravelM,toTravelM,clearanceM]),cached=[...new Set([cacheKey,legacyKey])].map(key=>serviceRoutingObservations.get(key)?.allocation||presets.get(key)).filter(Boolean);
+ const cacheKey=JSON.stringify([controls,bendRadiusM,radiusM,unit(fromNormal),unit(toNormal),fromTravelM,toTravelM,clearanceM]),legacyKey=JSON.stringify([controls,bendRadiusM,radiusM,unit(sub(controls[1],controls[0])),unit(sub(controls.at(-2),controls.at(-1))),fromTravelM,toTravelM,clearanceM]),cached=[...new Set([cacheKey,legacyKey])].map(key=>serviceRoutingObservations.get(key)?.allocation||presets.get(key)||(redwireReference&&redwireServices.get(key))).filter(Boolean);
  const cornerTrim=index=>{if(index<=0)return fromTravelM;if(index>=controls.length-1)return toTravelM;const before=unit(sub(controls[index],controls[index-1])),after=unit(sub(controls[index+1],controls[index]));return bendRadiusM*Math.tan(Math.acos(Math.max(-1,Math.min(1,dot(before,after))))/2);};
- if(allowNewLoop)for(let i=0;i<controls.length-1;i++){
-  const a=controls[i],b=controls[i+1],u=unit(sub(b,a)),length=norm(sub(b,a)),R=bendRadiusM;
-  // Oblique corners consume different tangent lengths at the two ends.
-  // Reserve those actual trims before adding the two 90-degree loop corners.
-  const tangentLeads=[Math.max(R*2.1,cornerTrim(i)+R+.005),Math.max(R*2.1,cornerTrim(i+1)+R+.005)],leads=[... [2.1,3.2,4.5].map(f=>[R*f,R*f]),tangentLeads],available=length-tangentLeads[0]-tangentLeads[1];
-  // A long tray span does not need a loop along its entire length. Allocate
-  // a compact reservoir inside a free local bay, with the same full-radius
-  // tangent and constant-length construction. This is especially important
-  // when plumbing crosses above a different part of the straight run.
-  for(const width of [2.2,3.2,4.5].map(f=>R*f))if(width<available-1e-8)for(const fraction of [0,1,.5,.25,.75]){const leadA=tangentLeads[0]+(available-width)*fraction;leads.push([leadA,length-leadA-width]);}
-  for(const [leadA,leadB] of leads){
-  if(length<leadA+leadB+R*2.1)continue;
-  const perpendicular=axes.map(v=>sub(v,u.map(x=>x*dot(v,u)))).filter(v=>norm(v)>1e-6).map(unit);
-  for(const v of perpendicular)for(const sign of [-1,1])for(const height of [R*2.15,R*3,R*4]){
-   const x=add(a,u,leadA),y=add(b,u,-leadB),direction=v.map(x=>x*sign),insert=[...controls.slice(0,i+1),x,add(x,direction,height),add(y,direction,height),y,...controls.slice(i+1)];
-   candidates.push(...matingReservoirCandidates(insert).filter(c=>dot(c.axis,direction)>.999999));
+ // Try existing proposals first. Generate additional loops and offsets only
+ // if needed, in the original order, and retain every physical screen.
+ function* variants(){
+  yield* cached;
+  yield* candidates;
+  if(allowNewLoop)for(let i=0;i<controls.length-1;i++){
+   const a=controls[i],b=controls[i+1],u=unit(sub(b,a)),length=norm(sub(b,a)),R=bendRadiusM;
+   // Oblique corners consume different tangent lengths at the two ends.
+   // Reserve those actual trims before adding the two 90-degree loop corners.
+   const tangentLeads=[Math.max(R*2.1,cornerTrim(i)+R+.005),Math.max(R*2.1,cornerTrim(i+1)+R+.005)],leads=[... [2.1,3.2,4.5].map(f=>[R*f,R*f]),tangentLeads],available=length-tangentLeads[0]-tangentLeads[1];
+   // A long tray span does not need a loop along its entire length. Allocate
+   // a compact reservoir inside a free local bay, with the same full-radius
+   // tangent and constant-length construction. This is especially important
+   // when plumbing crosses above a different part of the straight run.
+   for(const width of [2.2,3.2,4.5].map(f=>R*f))if(width<available-1e-8)for(const fraction of [0,1,.5,.25,.75]){const leadA=tangentLeads[0]+(available-width)*fraction;leads.push([leadA,length-leadA-width]);}
+   for(const [leadA,leadB] of leads){
+   if(length<leadA+leadB+R*2.1)continue;
+   const perpendicular=axes.map(v=>sub(v,u.map(x=>x*dot(v,u)))).filter(v=>norm(v)>1e-6).map(unit);
+   for(const v of perpendicular)for(const sign of [-1,1])for(const height of [R*2.15,R*3,R*4]){
+    const x=add(a,u,leadA),y=add(b,u,-leadB),direction=v.map(x=>x*sign),insert=[...controls.slice(0,i+1),x,add(x,direction,height),add(y,direction,height),y,...controls.slice(i+1)];
+    for(const choice of matingReservoirCandidates(insert))if(dot(choice.axis,direction)>.999999){
+     candidates.push(choice);
+     yield choice;
+    }
+   }
+   }
   }
-  }
+  for(const offset of [-.03,-.06,.03,.06,.12])for(const candidate of candidates)yield {...candidate,controls:candidate.controls.map((p,i)=>i>=candidate.first&&i<=candidate.last?add(p,candidate.axis,offset):[...p]),allocatedRoofOffsetM:offset};
  }
- let failure={reason:'no-clear-service-reservoir'};
- const variants=[...cached,...candidates,...[-.03,-.06,.03,.06,.12].flatMap(offset=>candidates.map(candidate=>({...candidate,controls:candidate.controls.map((p,i)=>i>=candidate.first&&i<=candidate.last?add(p,candidate.axis,offset):[...p]),allocatedRoofOffsetM:offset})))];
- for(const candidate of variants){
+ let attempted=0,failure={reason:'no-clear-service-reservoir'};
+ const clearanceFor=createPlanningScreen(obstacles,{otherRoutes});
+ for(const candidate of variants()){
+  attempted++;
   if(norm(sub(candidate.controls[0],controls[0]))>1e-9||norm(sub(candidate.controls.at(-1),controls.at(-1)))>1e-9)continue;
   const c=candidate.controls,edges=c.slice(1).map((p,i)=>unit(sub(p,c[i]))),fromCuts=fromTravelM?edges.flatMap((v,i)=>dot(v,unit(fromNormal))>1-1e-12?[i]:[]):[0],toCuts=toTravelM?edges.flatMap((v,i)=>dot(v,unit(toNormal))<-1+1e-12?[i+1]:[]).reverse():[c.length-1];
   // The installed baseline is identical for every endpoint cut pair. Screen
   // it once before considering how the two plugs consume its slack.
   const candidateBaseline=roundedConnectionRoute(c,bendRadiusM);
   if(candidateBaseline.bendLimited){failure={reason:'reservoir-bend-or-length'};continue;}
-  const baselineClearance=routeClearance({id,points:candidateBaseline.points,radiusM,clearanceM},obstacles,{otherRoutes});if(!baselineClearance.ok){failure={reason:'reservoir-clearance',...baselineClearance};continue;}
+  const baselineClearance=clearanceFor({id,points:candidateBaseline.points,radiusM,clearanceM});if(!baselineClearance.ok){failure={reason:'reservoir-clearance',...baselineClearance};continue;}
   const baselineAudit=auditRoutes([{id,points:candidateBaseline.points,radiusM,from:{position:candidateBaseline.points[0],normal:unit(fromNormal)},to:{position:candidateBaseline.points.at(-1),normal:unit(toNormal)}}],[],{maxIssues:1});if(!baselineAudit.ok){failure={reason:'reservoir-bend-or-length',issues:baselineAudit.issues};continue;}
   for(const fromPrefixLast of fromCuts)for(const toSuffixFirst of toCuts){
   const originalAllocation={...candidate,bendRadiusM,fromNormal:unit(fromNormal),toNormal:unit(toNormal),fromTravelM,toTravelM,fromPrefixLast,toSuffixFirst},originalSweep=matingReservoirSweptObstacles(originalAllocation,{id,radiusM,clearanceM});
   for(const allocation of [originalAllocation,...(!originalSweep.ok?alignedMatingReservoirCandidates(originalAllocation):[])]){
   const baseline=allocation===originalAllocation?candidateBaseline:roundedConnectionRoute(allocation.controls,bendRadiusM),restLengthM=baseline.lengthM;
-  if(allocation!==originalAllocation){const screen=routeClearance({id,points:baseline.points,radiusM,clearanceM},obstacles,{otherRoutes}),self=auditRoutes([{id,points:baseline.points,radiusM,from:{position:baseline.points[0],normal:allocation.fromNormal},to:{position:baseline.points.at(-1),normal:allocation.toNormal}}],[],{maxIssues:1});if(baseline.bendLimited||!screen.ok||!self.ok){failure={reason:'aligned-reservoir-clearance-or-bend',screen,issues:self.issues};continue;}}
+  if(allocation!==originalAllocation){const screen=clearanceFor({id,points:baseline.points,radiusM,clearanceM}),self=auditRoutes([{id,points:baseline.points,radiusM,from:{position:baseline.points[0],normal:allocation.fromNormal},to:{position:baseline.points.at(-1),normal:allocation.toNormal}}],[],{maxIssues:1});if(baseline.bendLimited||!screen.ok||!self.ok){failure={reason:'aligned-reservoir-clearance-or-bend',screen,issues:self.issues};continue;}}
   // A few construction poses cannot establish fixed-angle behaviour over
   // both independent plug strokes. Reject non-affine cuts here, while later
   // cut pairs and reservoir placements are still available to the search.
@@ -153,14 +165,14 @@ export function allocateMatingReservoir(input,{id,bendRadiusM,radiusM,fromNormal
    if((fa&&!fromTravelM)||(ta&&!toTravelM))continue;
    const shape=sampleMatingReservoir(allocation,{fromWithdrawalM:fa*fromTravelM,toWithdrawalM:ta*toTravelM}),endpointAudit=auditRoutes([{id,points:shape.points,radiusM,minBendRadiusM:bendRadiusM,minimumBendRadiusM:shape.minimumBendRadiusM,bendRadiusBasis:'constructed-circular-fillets',renderedCenterlineMismatchM:0,restLengthM,lengthToleranceM:1e-6,from:{position:shape.points[0],normal:allocation.fromNormal},to:{position:shape.points.at(-1),normal:allocation.toNormal}}],[],{maxIssues:1});
    if(shape.bendLimited||!endpointAudit.ok||Math.abs(shape.lengthM-restLengthM)>1e-6){failure={reason:'reservoir-bend-or-length',issues:endpointAudit.issues};ok=false;break;}
-   const clearance=routeClearance({id,points:shape.points,radiusM,clearanceM},obstacles,{otherRoutes});if(!clearance.ok){failure={reason:'reservoir-clearance',...clearance};ok=false;break;}
+   const clearance=clearanceFor({id,points:shape.points,radiusM,clearanceM});if(!clearance.ok){failure={reason:'reservoir-clearance',...clearance};ok=false;break;}
   }
   // Retain every neighboring installed route throughout the full two-plug
   // stroke rectangle. The affine enclosure already includes this cable's
   // jacket and the allocated clearance; the retained route contributes its
   // own conservative jacket radius. A few clear poses cannot replace this
   // reservation, especially when service loops are allocated after routing.
-  if(ok)for(const route of otherRoutes){const screen=routeClearance({...route,clearanceM:0},swept.obstacles);if(!screen.ok){failure={reason:'service-sweep-crosses-retained-route',otherRouteId:route.id,...screen};ok=false;break;}}
+  if(ok){const sweepScreen=createPlanningScreen(swept.obstacles);for(const route of otherRoutes){const screen=sweepScreen({...route,clearanceM:0});if(!screen.ok){failure={reason:'service-sweep-crosses-retained-route',otherRouteId:route.id,...screen};ok=false;break;}}}
   if(ok){serviceRoutingObservations.set(cacheKey,{key:cacheKey,allocation});return {ok:true,...allocation,restLengthM,baseline,sweepProof:swept.proof,linearDisplacementSpeedM:1.5*(fromTravelM+toTravelM),basis:'Opposed parallel service-loop legs. Endpoint translation consumes exactly the length released by translating the intervening fixed-angle circular-fillet span.'};}
   }
   }
@@ -171,8 +183,8 @@ export function allocateMatingReservoir(input,{id,bendRadiusM,radiusM,fromNormal
  // reservoir construction and complete clearance checks apply to its stroke.
  if(allowEndpointExtension&&controls.length>=4&&(fromTravelM||toTravelM))for(const factor of [1,2]){
   const extended=controls.map(p=>[...p]);extended[1]=add(extended[1],unit(fromNormal),fromTravelM*factor);extended[extended.length-2]=add(extended.at(-2),unit(toNormal),toTravelM*factor);
-  const result=allocateMatingReservoir(extended,{id,bendRadiusM,radiusM,fromNormal,toNormal,fromTravelM,toTravelM,obstacles,otherRoutes:originalOtherRoutes,clearanceM,allowNewLoop,allowEndpointExtension:false});
+  const result=allocateMatingReservoir(extended,{id,redwireReference,bendRadiusM,radiusM,fromNormal,toNormal,fromTravelM,toTravelM,obstacles,otherRoutes:originalOtherRoutes,clearanceM,allowNewLoop,allowEndpointExtension:false});
   if(result.ok){const allocation={controls:result.controls,first:result.first,last:result.last,axis:result.axis,bendRadiusM,fromNormal:result.fromNormal,toNormal:result.toNormal,fromTravelM,toTravelM,fromPrefixLast:result.fromPrefixLast,toSuffixFirst:result.toSuffixFirst,endpointLeadExtensionM:[fromTravelM*factor,toTravelM*factor]};serviceRoutingObservations.set(cacheKey,{key:cacheKey,allocation});return {...result,endpointLeadExtensionM:allocation.endpointLeadExtensionM};}
  }
- return {ok:false,...failure,candidates:variants.length};
+ return {ok:false,...failure,candidates:attempted};
 }

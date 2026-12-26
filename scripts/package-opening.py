@@ -1,0 +1,73 @@
+"""Bundle styles in cascade order and refresh the offline workbench inventory.
+
+After changing the model, run node scripts/build-first-day.mjs first.
+Run python3 scripts/package-opening.py after changing styles or regenerating the day.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import runpy
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+DIST = ROOT / 'dist'
+STYLES = """
+style.css work-feedback.css startup-illustrations.css mission.css lifecycle.css
+subsystem-diagrams.css matrix.css launch-fleet.css ai-purpose.css reference-centers-ui.css
+reference-illustrations.css purpose-studies.css domain-analysis.css architecture.css
+mission-baseline.css pdr-assessment.css equipment-list.css parts-ui.css
+test-facilities.css thermal-engineering.css electrical-engineering.css
+part-verification.css scene-part-menu.css material-library.css deployment-view.css
+flight-attitude.css attitude-engineering.css launch-director.css bay-view.css
+bay-annotations.css ground-processing.css pad-systems-ui.css choice-cues.css
+field-guide.css flight-software.css timeline-view.css terminal-console.css
+comm-test-console.css comm-rehearsal.css workspace-layout.css capture-ui.css
+routing-inspector.css
+""".split()
+BUNDLE = re.compile(r'workbench-[0-9a-f]{16}\.css')
+RECORD = re.compile(r'redwire-day-[0-9a-f]{16}\.bin')
+
+
+def package(check):
+    parts = [(DIST / name).read_bytes() for name in STYLES]
+    bundle = b'\n'.join(parts)
+    if re.search(rb'@(?:import|charset|namespace)\b', bundle, re.I):
+        raise ValueError('File-level CSS directives need separate stylesheets')
+    name = 'workbench-' + hashlib.sha256(bundle).hexdigest()[:16] + '.css'
+    html = (DIST / 'index.html').read_text()
+    link = '<link rel="stylesheet" href="./' + name + '">'
+    tag = r'<link rel="stylesheet" href="\./workbench-[0-9a-f]{16}\.css">'
+    if len(re.findall(tag, html)) != 1:
+        raise ValueError('Expected one workbench stylesheet link')
+    index = re.sub(tag, link, html)
+    if index.count('<link rel="modulepreload" href="./app.js">') != 1:
+        raise ValueError('Expected one application module preload')
+    records = [p.name for p in DIST.iterdir() if RECORD.fullmatch(p.name)]
+    if len(records) != 1:
+        raise ValueError('Generate a single Redwire first day before packaging')
+    with ZipFile(DIST / 'assets.json.zip') as archive:
+        original = json.loads(archive.read('assets.json'))
+    assets = {p for p in original if not BUNDLE.fullmatch(p) and not RECORD.fullmatch(p)}
+    assets.update([name, *records, *STYLES, 'first-day-reader.js', 'first-day-record.js'])
+    packed_index = runpy.run_path(str(ROOT / 'scripts/package-part-preview-modules.py'))['packed_index']
+    output = {name: bundle, 'index.html': index.encode(), 'assets.json.zip': packed_index(sorted(assets))}
+    stale = [p for p in DIST.iterdir() if BUNDLE.fullmatch(p.name) and p.name != name]
+    for filename, data in output.items():
+        target = DIST / filename
+        if not target.is_file() or target.read_bytes() != data:
+            if check:
+                raise ValueError('Run python3 scripts/package-opening.py to refresh ' + filename)
+            target.write_bytes(data)
+    for path in stale:
+        if check:
+            raise ValueError('Obsolete workbench stylesheet ' + path.name)
+        path.unlink()
+    print(f'Verified {len(STYLES)} stylesheets in {name} and {len(assets)} offline assets.')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--check', action='store_true')
+    package(parser.parse_args().check)

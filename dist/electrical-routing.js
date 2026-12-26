@@ -7,7 +7,10 @@ import {routingPlanPresets} from './routing-plan-presets.js';
 const add=(a,b,k=1)=>a.map((x,i)=>x+k*b[i]),sub=(a,b)=>add(a,b,-1),len=a=>Math.hypot(...a),unit=a=>a.map(x=>x/(len(a)||1));
 const distance=(a,b)=>len(sub(a,b)),axes=[0,1,2],orders=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
 const compact=points=>points.filter((p,i)=>!i||distance(p,points[i-1])>1e-7).filter((p,i,a)=>!i||i===a.length-1||len(sub(unit(sub(p,a[i-1])),unit(sub(a[i+1],p))))>1e-5);
-const presetPlans=new Map(routingPlanPresets.map(p=>[p.key,p.controlPoints]));
+// Only exact-key Redwire proposals may be tried for its installed reference.
+const genericPlans=routingPlanPresets.filter(p=>!p.redwireReference);
+const presetPlans=new Map(genericPlans.map(p=>[p.key,p.controlPoints]));
+const redwirePlans=new Map(routingPlanPresets.filter(p=>p.redwireReference).map(p=>[p.key,p.controlPoints]));
 export const routingPlanObservations=new Map();
 export const electricalRouteDiagnostics={onPlan:null};
 const bounds=o=>o.bounds||{min:o.min,max:o.max};
@@ -38,7 +41,7 @@ function firstSolid(points,obstacles,radiusM,id){
 }
 function rectilinear(a,b,order){const out=[[...a]],p=[...a];for(const axis of order){p[axis]=b[axis];out.push([...p]);}return compact(out);}
 
-export function planElectricalRoute(from,to,{id='route',fromNormal=[1,0,0],toNormal=[-1,0,0],radiusM=.003,bendRadiusM=.05,obstacles=[],otherRoutes=[],waypoints=[],candidateControls=null,clearanceM=.002,maxAttempts=900,gridStepM=null,gridMarginM=null,maxGridNodes=65000}={}){
+export function planElectricalRoute(from,to,{id='route',redwireReference=false,fromNormal=[1,0,0],toNormal=[-1,0,0],radiusM=.003,bendRadiusM=.05,obstacles=[],otherRoutes=[],waypoints=[],candidateControls=null,clearanceM=.002,maxAttempts=900,gridStepM=null,gridMarginM=null,maxGridNodes=65000}={}){
  electricalRouteDiagnostics.onPlan?.({id});
  if(otherRoutes.length){const occupied=[],deviationM=2e-6;for(const route of otherRoutes){
   // A capsule around each simplified chord, enlarged by the complete RDP
@@ -49,9 +52,14 @@ export function planElectricalRoute(from,to,{id='route',fromNormal=[1,0,0],toNor
   for(let i=0;i<points.length-1;i++){const a=points[i],b=points[i+1];occupied.push({id:route.id+':segment:'+i,type:'capsule',a,b,radiusM:r,bounds:{min:axes.map(k=>Math.min(a[k],b[k])-r),max:axes.map(k=>Math.max(a[k],b[k])+r)}});
  }}obstacles=[...obstacles,...occupied];}
  const a=[...from],b=[...to],r=bendRadiusM,na=unit(fromNormal),nb=unit(toNormal),lead=r*2.4+.015;
- for(const [end,point] of [['from',a],['to',b]]){const hit=firstSolid([point,point],obstacles,radiusM+clearanceM,id);if(hit){const controlPoints=[a,add(a,na,lead),add(b,nb,lead),b];return {...roundedConnectionRoute(controlPoints,r),ok:false,controlPoints,attempts:0,screen:{reason:'connector-exit-inside-solid',end,obstacleId:hit.obstacle.id,terminalBlocked:true}};}}
+ for(const [end,point] of [['from',a],['to',b]]){
+  // A checked preset often needs only these two endpoint probes.
+  // Build the ordered tree on a hit to preserve the first witness.
+  const pad=radiusM+clearanceM;
+  if(redwireReference&&!obstacles.some(o=>overlaps(point,point,o,pad)&&segmentObstacleClearance(point,point,o,{radiusM:pad,routeId:id})<-1e-8))continue;
+  const hit=firstSolid([point,point],obstacles,pad,id);if(hit){const controlPoints=[a,add(a,na,lead),add(b,nb,lead),b];return {...roundedConnectionRoute(controlPoints,r),ok:false,controlPoints,attempts:0,screen:{reason:'connector-exit-inside-solid',end,obstacleId:hit.obstacle.id,terminalBlocked:true}};}}
  const cacheKey=JSON.stringify([a,b,na,nb,radiusM,r,waypoints].map(x=>x)),remember=result=>{if(result.ok)routingPlanObservations.set(cacheKey,{key:cacheKey,controlPoints:result.controlPoints.map(p=>[...p])});return result;};
- const candidate=routingPlanObservations.get(cacheKey)?.controlPoints||presetPlans.get(cacheKey);
+ const candidate=routingPlanObservations.get(cacheKey)?.controlPoints||presetPlans.get(cacheKey)||(redwireReference&&redwirePlans.get(cacheKey));
  // An installer may propose controls for one exact interface. The proposal
  // enters the same finite-radius, endpoint/self and complete occupied-solid
  // admission as cached plans; it never supplies an acceptance exemption.
@@ -66,7 +74,7 @@ export function planElectricalRoute(from,to,{id='route',fromNormal=[1,0,0],toNor
  // Adjacent circuits may also propose a translated construction up to250mm
  // away; their entire path is translated before reconnecting the final lead.
  // Neither proposal inherits any previous collision or self-clearance result.
- const nearby=[];for(const record of [...routingPlanObservations.values(),...routingPlanPresets]){
+ const nearby=[];for(const record of [...routingPlanObservations.values(),...genericPlans]){
   if(record.key===cacheKey||record.controlPoints.length<4)continue;const [ca,cb,cna,cnb,cr,cR,cw]=JSON.parse(record.key);
   if(distance(ca,a)>.25||distance(cb,b)>.25||distance(cna,na)>1e-8||distance(cnb,nb)>1e-8||Math.abs(cr-radiusM)>1e-6||Math.abs(cR-r)>1e-7||cw.length!==waypoints.length)continue;
   const da=sub(a,ca),db=sub(b,cb),sameWaypoints=cw.every((p,i)=>distance(p,waypoints[i])<=1e-8),translatedWaypoints=cw.every((p,i)=>distance(add(p,da),waypoints[i])<=1e-8);

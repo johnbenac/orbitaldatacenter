@@ -91,6 +91,7 @@ function materialStations(parts,kg){
 }
 function installationStations(group,kg){
  if(!group)return materialStations(emptyInstallation,kg);
+ if(!group.fixed.length)return materialStations(group.moving,kg);
  const fixed=materialStations(group.fixed,kg);
  if(!group.moving.length)return fixed;
  const moving=materialStations(group.moving,kg),

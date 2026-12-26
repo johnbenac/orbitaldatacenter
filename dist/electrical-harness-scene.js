@@ -4,7 +4,7 @@ import {deploymentLayout,mechanismPose,leafAxes} from './deployment.js';
 import {roleMaterial,tagMaterial,boxMaterialUV,cylinderMaterialUV,finalizeCraftMaterials} from './spacecraft-material-render.js';
 import {connectionTube,connectionAnchor,anchorInFrame,normalInFrame} from './connection-geometry.js';
 import {architectureFamily} from './architecture-families.js';
-import {createInstalledElectricalRouting} from './installed-electrical-routing.js';
+import {installedRoutingSteps} from './installed-electrical-routing.js';
 import {familyAppendageDimensions as appendageDimensions} from './family-appendage-dimensions.js';
 import {installProtectedSolarCollectorGeometry} from './protected-solar-collector.js';
 import {heatliftTerminalTransfer} from './heatlift-service-installation.js';
@@ -67,7 +67,12 @@ function overviewBatch(parent,sources,name,data){
  update();return {meshes:batches.map(b=>b.mesh),update};
 }
 
-export function installElectricalHarnessScene(factory,h,{planFluidRoutes=true,constructionOnly=false,constructionAsset=null,electricalPlannerLimits={},allocateElectricalService=true}={}){
+export function installElectricalHarnessScene(factory,h,options){
+ const steps=installHarnessSteps(factory,h,options);
+ let result;do{result=steps.next();}while(!result.done);
+ return result.value;
+}
+export function* installHarnessSteps(factory,h,{planFluidRoutes=true,constructionOnly=false,constructionAsset=null,electricalPlannerLimits={},allocateElectricalService=true}={}){
  const architecture=buildElectricalArchitecture(h),family=architectureFamily(h),legacy=family.id==='protected-core'&&family.kaTerminalCount===1&&family.sPatchCount===2,root=factory.root,body=factory.internal||root;
  // Legacy internal accommodation has a non-unit Z scale. New allocations are
  // expressed in body metres, so they belong to a unit body frame, not to that
@@ -210,7 +215,7 @@ export function installElectricalHarnessScene(factory,h,{planFluidRoutes=true,co
    const points=routeElectricalHarness(from.toArray(),to.toArray(),{fromNormal:fromNormal.toArray(),toNormal:toNormal.toArray(),...r.spec.routing,bodyBoundsM:[h.bodyWidthM,h.bodyHeightM,h.bodyLengthM]});r.tubes[i].update(points);
   }
  }
- installedRouting=createInstalledElectricalRouting({factory,h,architecture,routes,ports,cards,actualBoxes,raw,colors,metal,planFluidRoutes,constructionOnly,constructionAsset,electricalPlannerLimits,allocateElectricalService});updateRoutes();
+ installedRouting=yield* installedRoutingSteps({factory,h,architecture,routes,ports,cards,actualBoxes,raw,colors,metal,planFluidRoutes,constructionOnly,constructionAsset,electricalPlannerLimits,allocateElectricalService});updateRoutes();
  // Grouping by parent retains meaningful pick/menu targets without leaders.
  const sourceGroups=new Map();function register(source,key,moving){const id=key+'|'+moving;if(!sourceGroups.has(id))sourceGroups.set(id,{sources:[],moving,key});sourceGroups.get(id).sources.push(source);}
  for(const r of routes.values()){for(const tube of [...r.tubes,...(r.extraTubes||[])])register(tube.mesh,r.spec.kind+'|'+r.spec.parentWbs,r.moving);r.root.visible=false;}

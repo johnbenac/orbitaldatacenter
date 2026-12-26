@@ -45,7 +45,10 @@ const installedLayoutKeys=new WeakMap();
 function hardwareElectricalLayoutKey(h){
  if(!supportsInstalledHarnessMass(h))return '';
  if(installedLayoutKeys.has(h))return installedLayoutKeys.get(h);
- const key=installedElectricalLayoutKey(buildElectricalArchitecture(h));
+ // Use the same two guards as reconcileInstalledMassFromCraft. A changed
+ // installation needs a fresh craft even if the visible envelope is identical.
+ const graph=buildElectricalArchitecture(h);
+ const key=graph.configurationId+'/' + installedElectricalLayoutKey(graph);
  installedLayoutKeys.set(h,key);return key;
 }
 export function bayWorkAreaPoints(launch,h){

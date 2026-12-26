@@ -82,3 +82,44 @@
 @media(max-width:640px){.rc-card-grid{grid-template-columns:minmax(0,1fr);gap:14px}.rc-card-meta{padding:10px 14px 0;font-size:9px}.rc-card-copy,.rc-secondary-grid .rc-card-copy{padding:14px 14px 12px}.rc-card-title,.rc-secondary-grid .rc-card-title{font-size:20px}.rc-card-summary{font-size:12px}.rc-card-stat,.rc-secondary-grid .rc-card-stat{margin:0 14px;width:calc(100% - 28px)}.rc-card .rc-reference-links{padding:9px 14px}.rc-art-basis{padding:7px 14px}.rc-comparison-art{width:92px;margin-bottom:8px}.rc-reference-figure figcaption{padding:11px 16px 13px}.rc-catalog-art-credit{margin-left:0;margin-top:4px;display:block}}
 @media(max-width:400px){.rc-active-identity{gap:8px}.rc-active-art{width:76px;flex-basis:76px}.rc-active-art figcaption{font-size:7px;line-height:1.4}}
 @media(prefers-reduced-motion:reduce){.rc-card,.rc-card-preview .rc-illustration img{transition:none}}
+
+/* Active configuration, shared by the workbench and design references. */
+.rc-active-actions .rc-inspect{color:#c3efe5;border-color:#547c7a;background:#243e43}
+.rc-active-actions .rc-inspect:hover{background:#305458}
+.rc-cfg{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;overflow-wrap:anywhere;color:#b6c6d0;font-size:12px;line-height:1.5}
+.rc-cfg h3,.rc-cfg b{margin:0;color:#e0e9ef;font-weight:550}
+.rc-cfg header h3{font-size:17px}
+.rc-cfg p,.rc-cfg ul{margin:6px 0 0}
+.rc-cfg ul{color:#f2be83;padding-left:18px}
+.rc-cfg dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:10px 0 0;border:1px solid #354451;border-radius:6px;background:#141c23}
+.rc-cfg dl>div{padding:10px 12px;min-width:0}
+.rc-cfg dl>div+div{border-left:1px solid #354451}
+.rc-cfg dt{font-size:11px;color:#aabcc9}
+.rc-cfg dd{margin:4px 0 0;font:12px/1.4 var(--mono,monospace);color:#e1edf2;font-variant-numeric:tabular-nums}
+.rc-cfg .rc-cfg-ids{background:linear-gradient(100deg,#1c353b,#17252f);border-color:#38535f}
+.rc-cfg .rc-cfg-ids dd{color:#a8e5d6}
+.rc-cfg-head{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
+.rc-cfg-match{color:#97d9c8}
+.rc-cfg-edits{color:#f1c487}
+.rc-cfg details{margin-top:10px;padding:0;border-block:1px solid #36424d}
+.rc-cfg summary{padding:10px 2px;color:#b8d9e6;font-size:12px}
+.rc-cfg summary:focus-visible{outline:2px solid #a3e1d8;outline-offset:2px}
+.rc-cfg table{table-layout:fixed;margin:8px 0}
+.rc-cfg th,.rc-cfg td{padding:7px 9px;vertical-align:top;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.rc-cfg thead th{font-size:10px}
+.rc-cfg thead th:first-child{width:42%}
+.rc-cfg tbody th{background:none;font:inherit;letter-spacing:normal;text-transform:none;color:#cad8e2}
+.rc-cfg th small{font:inherit;color:#a3b4c0}
+.rc-cfg th.rc-cfg-group{background:#22333f;font-weight:600;color:#b3dace}
+.rc-cfg td:last-child{color:#d7ede9}
+.rc-cfg tbody tr:last-child th{border-bottom:0}
+@media(max-width:620px){
+ .rc-cfg dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .rc-cfg dl>div:nth-child(odd){border-left:0}
+ .rc-cfg dl>div:nth-child(n+3){border-top:1px solid #354451}
+ .rc-cfg dl>div{padding:8px}
+ .rc-cfg th,.rc-cfg td{padding:6px 4px}
+ .rc-cfg table{font-size:11px}
+ .rc-cfg thead th:first-child{width:38%}
+ .rc-active-actions .rc-inspect{font-size:11px;min-height:34px}
+}

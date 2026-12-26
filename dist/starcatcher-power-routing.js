@@ -1,11 +1,12 @@
 // Physical bank-routing proposals for the default Star Catcher study. The
 // complete native planner must still admit each against current solids, foreign
 // connector reservations, fluids and already installed neighboring cables.
+import {installedInputs} from './design-inputs.js';
 import {sha256} from './sha256.js';
 const canonical=value=>JSON.stringify(value,(_key,row)=>
  row&&typeof row==='object'&&!Array.isArray(row)?
   Object.fromEntries(Object.keys(row).sort().map(key=>[key,row[key]])):row);
-const expectedInputHash='7778404a12a0caf9b0d6673508ea49217bcbed1a618b083d7e592776d9f75a1d';
+const expectedInputHash='68b1188350e9fc6a62129271d3f40a7ec126d3f12852e32310c1a73b705b9553';
 const dimensionsM=[3.598059117489211,2.621685485433034,11.583471813730872];
 // Each row retains the actual connector exits and any already rounded PCDU
 // fanout. Only controls between the effective exits are returned by the hint.
@@ -121,7 +122,7 @@ export function starcatcherPowerRouteHint(h,layout,line,a,b,na,nb,waypoints=[]){
  if(!row||h.architectureFamilyId!=='heatlift-study'||layout.familyId!=='heatlift-study'||
   h.input?.referenceCenterId!=='star-catcher-self-powered'||waypoints.length||
   !near([h.bodyWidthM,h.bodyHeightM,h.bodyLengthM],dimensionsM))return null;
- const input={...h.input};delete input.installedHarnessTakeoff;
+ const input=installedInputs(h.input);
  if(sha256(canonical(input))!==expectedInputHash)return null;
  const harness=row.id.split('/')[0],isBattery=harness.startsWith('P-BAT-'),
   box=(isBattery?'battery-':'solar-root-')+harness.split('-').at(-1);

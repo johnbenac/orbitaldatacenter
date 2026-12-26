@@ -416,7 +416,9 @@ export function makeFamilyCraft(h,kit){
   updateFluidConnections();
   for(const support of supportBars)if(support.role==='restraint'){const q=Math.max(0,Math.min(1,(progress-support.releaseStart)/(support.releaseEnd-support.releaseStart))),fraction=support.lengthM?1-q*(1-support.retractedLengthM/support.lengthM):0;link(support.bar,support.rodFoot,support.rodFoot.map((x,i)=>x+(support.seat[i]-x)*fraction));}
  }
- positionPanels(1);
+ // Installation lengths are taken at a repeatable deployed datum. Subsequent
+ // flight poses continue to use the commanded pitch and tracked attitude.
+ positionPanels(1,{wingPitchDeg:0});
  let fluidRoutingPlans=kit.planFluidRoutes===false?[]:planStaticFluidConnections(root,fluidConnections);updateFluidConnections();
  function replanFluidConnections(options={}){fluidRoutingPlans=planStaticFluidConnections(root,fluidConnections,options);updateFluidConnections();return fluidRoutingPlans;}
  function fluidRoutingSnapshot(options={}){return {...flightFluidSnapshot(root,fluidConnections,options),interfaceAllocation:fluidInterfaceAllocationReport(root)};}function auditFluidRouting(options={}){return auditFlightFluidSnapshot(fluidRoutingSnapshot(),options);}
@@ -424,7 +426,7 @@ export function makeFamilyCraft(h,kit){
   if(f.payloadLocation!=='radiator')return;
   for(const wing of wings){wing.surface.visible=!core&&wing.currentSpan>1e-7;for(const part of [wing.roll,wing.tip,wing.base,...wing.discs])part.visible=!core;for(const boom of wing.booms)boom.visible=!core&&wing.currentSpan>1e-7;}
  }
- const points=g.descriptors.flatMap(s=>{const p=leafPose(g,s,1,d.solarTiltDeg||0),a=leafAxes(p);return [-.5,.5].flatMap(x=>[-.5,.5].map(z=>[p.x,p.y,p.z].map((v,i)=>v+a[0][i]*x*s.width+a[2][i]*z*s.depth)));});
+ const points=g.descriptors.flatMap(s=>{const p=leafPose(g,s,1,0),a=leafAxes(p);return [-.5,.5].flatMap(x=>[-.5,.5].map(z=>[p.x,p.y,p.z].map((v,i)=>v+a[0][i]*x*s.width+a[2][i]*z*s.depth)));});
  const ext=[0,1,2].map(i=>Math.max(...points.map(p=>p[i]))-Math.min(...points.map(p=>p[i])));
  finalizeCraftMaterials(root);
  return {root,internal,skin,enclosure,service,shelf,tankMap,engines,regulator,walls,routingWalls,routingFeedthroughs,addRoutingFeedthrough,radiatorMeshes,wings,panels,mechanismAudit,appendages,recorder,avionics,torquers,driveCount,shownDrives,trayRows,positionPanels,setCoreView,rads,cmgs,cells,leds,dish,optic,opticalTerminals:heads.filter(a=>a.spec.kind==='optical').map(a=>a.head),terminalMounts:heads.map(a=>a.mount),terminalGimbals:heads,pointTerminals,patches,apertures,plumes,gyroPack,payloadPlatformAnchor,payloadRack,rack,thermalPumps,heatLiftPackage,coolantCollection,fluidConnections,get fluidRoutingPlans(){return fluidRoutingPlans;},replanFluidConnections,fluidRoutingSnapshot,auditFluidRouting,bw:w,bh:b,bl:l,wingspan:Math.max(w,ext[0]),spanZ:Math.max(l,ext[1],ext[2]),physicalArchitecture:h.physicalArchitecture};

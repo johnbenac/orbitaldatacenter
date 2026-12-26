@@ -76,7 +76,8 @@ for(const row of starcatcherPowerRoutingCases){
  routes.push(route);
 
  // Configuration matching never substitutes for current-scene admission.
- assert.equal(invoke(row,{hardware:{...h,input:{...h.input,missionYears:h.input.missionYears+.01}}}),null);
+ assert.deepEqual(invoke(row,{hardware:{...h,input:{...h.input,missionYears:h.input.missionYears+.01}}}),controls);
+ assert.equal(invoke(row,{hardware:{...h,input:{...h.input,trayKg:h.input.trayKg+.01}}}),null);
  assert.equal(invoke(row,{hardware:{...h,input:{...h.input,referenceCenterId:'starmind-ai1'}}}),null);
  assert.equal(invoke(row,{hardware:{...h,architectureFamilyId:'protected-core'}}),null);
  assert.equal(invoke(row,{hardware:{...h,bodyLengthM:h.bodyLengthM+.001}}),null);

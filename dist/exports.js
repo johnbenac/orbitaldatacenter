@@ -51,7 +51,7 @@ const json=x=>JSON.stringify(x,null,2);
 export function encodeScenario(obj){const a=new TextEncoder().encode(JSON.stringify(obj));return btoa(Array.from(a,v=>String.fromCharCode(v)).join('')).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')}
 export function decodeScenario(v){if(v.length>200000)throw Error('Scenario exceeds supported size.');const raw=atob(v.replaceAll('-','+').replaceAll('_','/'));return JSON.parse(new TextDecoder().decode(Uint8Array.from(raw,c=>c.charCodeAt(0))))}
 export const csv=rows=>{if(!rows.length)return '';const keys=Array.from(new Set(rows.flatMap(Object.keys))),cell=v=>'"'+String(v==null?'':typeof v==='object'?JSON.stringify(v):v).replaceAll('"','""')+'"';return [keys.map(cell),...rows.map(r=>keys.map(k=>cell(r[k])))].map(r=>r.join(',')).join('\r\n')};
-const compactIdentity=h=>{const {vehicleId,missionId,analysisId}=designIdentity(h);return {vehicleId,missionId,analysisId}};
+const compactIdentity=h=>{const {vehicleId,missionCaseId,operationsId,missionId,analysisId}=designIdentity(h);return {vehicleId,missionCaseId,operationsId,missionId,analysisId}};
 const referenceContext=h=>{
  const association=referenceAssociation(h),center=association?getReferenceCenter(association.id):null;
  return {association,catalogRevision:center?.revision??null,evidenceDate:referenceEvidenceDate,designIdentity:compactIdentity(h),sources:center?.sources??[]};
@@ -95,7 +95,7 @@ function referenceReport(dossier){
  const {association,publishedReference:center,activeStudy:study}=dossier,identity=study.designIdentity;
  const heading='<h2>Design reference and active modeled study</h2><p><a href="design/design-reference.json">Portable reference dossier (JSON)</a> · <a href="reference/design-reference-comparison.json">Published catalog comparison and active study (JSON)</a></p>';
  const context=center?'<p><b>'+esc(center.name)+'</b> · '+esc(center.revision)+'. Saved study recipe: '+esc(association.revision||'Unspecified')+'. '+(association.modified?'The current configuration is a modified reference study.':'The current configuration matches its bundled reference study.')+'</p>':'<p>This is a custom or legacy configuration without an assigned published reference. Its exact inputs remain in scenario.json and the design records.</p>';
- const identityTable=htmlTable([{vehicle:identity.vehicleId,mission:identity.missionId,analysis:identity.analysisId,realization:study.realization}]);
+ const identityTable=htmlTable([{vehicle:identity.vehicleId,missionCase:identity.missionCaseId,operations:identity.operationsId,mission:identity.missionId,analysis:identity.analysisId,realization:study.realization}]);
  const published=center?'<h3>Published reference quantities</h3>'+htmlTable(Object.entries(center.reported).map(([key,q])=>({quantity:metricLabels[key]||key,value:q.value??'Unpublished',unit:q.unit,basis:q.basis,qualification:q.qualifier||'',derivation:q.method||'',source:q.sourceIds.join(', ')})))+'<p>'+esc(center.architecture.summary)+' '+esc(center.architecture.evidence)+'</p>':'';
  const modeled='<h3>Actual modeled adaptation</h3><p>Bundled recipe basis: '+esc(study.adaptation)+'</p><p>'+esc(study.assumptionBasis)+'</p>'+htmlTable(Object.entries(study.modelMetrics||{}).map(([quantity,value])=>({quantity,value,unit:study.modelMetricUnits[quantity]||''})))+'<p>Resource screen: '+esc(study.assessment.resourceStatus)+'. '+esc(study.assessment.scope)+' Evidence: '+esc(study.assessment.evidenceStatus)+'.</p>'+htmlTable((study.assessment.checks||[]).map(c=>({check:c.label,ratio:c.ratio??c.ratioBasis,result:c.status})))+'<p>'+esc(dossier.interpretation)+'</p>';
  const mission=study.missionDescription,environment=study.sourceEnvironment;
@@ -120,7 +120,8 @@ export function timelineRecord(model,hardware){
    mode:row.mode??null,station:row.station??null,...row.transfer,...row.measurements,
    chapter:row.chapter??null,domain:row.domain??null,camera:row.camera??null,source:row.sourceTitle??null,source_url:row.sourceUrl??null,
    reference_center_id:association?.id??null,reference_center_revision:d.referenceCenterRevision??null,reference_modified:association?.modified??null,
-   vehicle_id:context.designIdentity.vehicleId,mission_id:context.designIdentity.missionId,analysis_id:context.designIdentity.analysisId};
+   vehicle_id:context.designIdentity.vehicleId,mission_case_id:context.designIdentity.missionCaseId,operations_id:context.designIdentity.operationsId,
+   mission_id:context.designIdentity.missionId,analysis_id:context.designIdentity.analysisId};
  });
  return {schema:'odc-master-timeline/1',launcher:d.launcher,site:launchSiteFor(d.launcher,d.launchSite)?.name,
   ai_purpose:d.aiPurpose,design_reference:context,liftoff_utc:new Date(origin).toISOString(),clock:'Signed elapsed seconds relative to liftoff',
@@ -208,7 +209,10 @@ export async function makePacket({scenario,hardware,sim,result,snap,day,events,o
  z.file('ai-mission/installed-compute.json',json(hardware.ai));
  if(orderStudy){z.file('ai-mission/earth-order.json',json(orderStudy));z.file('ai-mission/earth-order-metrics.csv',csv(orderStudy.metrics));}
  if(hardware.ai.training)z.file('ai-mission/artifact-return-reference.csv',csv(artifactRows(hardware.ai.modelParamsB,d.trainableFraction,d.checkpointBytesPerParam)));
- const inputRows=Object.entries(d).map(([k,v])=>({parameter:k,value:v,unit:controls.find(c=>c.key===k)?.unit||'',provenance:roleLabels[inputRole(k)],inputRole:inputRole(k)}));
+ const inputRows=Object.entries(d).filter(([key])=>key!=='installedHarnessTakeoff').map(([k,v])=>{
+  const metadata=k==='referenceCenterId'||k==='referenceCenterRevision';
+  return {parameter:k,value:v,unit:controls.find(c=>c.key===k)?.unit||'',provenance:metadata?'Reference study':roleLabels[inputRole(k)],inputRole:metadata?'provenance':inputRole(k)};
+ });
  if(!audit)throw Error('Complete the chronological mission sweep to export a PDR.');
  const allChecks=[...checks(),...extraChecks],life=estimateLife(hardware,30,audit);
  const fractions=[...new Set([...Array.from({length:101},(_,i)=>i/100),...deploymentStages(hardware).map(x=>x.at)])].sort((a,b)=>a-b);

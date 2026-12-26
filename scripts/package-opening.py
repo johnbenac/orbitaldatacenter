@@ -50,7 +50,7 @@ def package(check):
     with ZipFile(DIST / 'assets.json.zip') as archive:
         original = json.loads(archive.read('assets.json'))
     assets = {p for p in original if not BUNDLE.fullmatch(p) and not RECORD.fullmatch(p)}
-    assets.update([name, *records, *STYLES, 'first-day-reader.js', 'first-day-record.js'])
+    assets.update([name, *records, *STYLES, 'first-day-reader.js', 'first-day-record.js', 'design-inputs.js'])
     packed_index = runpy.run_path(str(ROOT / 'scripts/package-part-preview-modules.py'))['packed_index']
     output = {name: bundle, 'index.html': index.encode(), 'assets.json.zip': packed_index(sorted(assets))}
     stale = [p for p in DIST.iterdir() if BUNDLE.fullmatch(p.name) and p.name != name]

@@ -216,8 +216,9 @@ for(const change of ['mounted-route','support-material']){
  assert.equal(retainedHarnessTakeoff({...h,input:{...h.input}},altered),null,change+' cannot borrow an old complete takeoff');
  assert.equal(reconcileInstalledMassFromCraft(reused,{electrical:{...actual.electrical,architecture:altered}}),false,change+' cannot adopt cuts from a different retained craft');
 }
+near(reused.launchKg,h.launchKg,'An epoch change preserves installed route mass before scene reuse');
 reconcileInstalledMassFromCraft(reused,actual);
-near(reused.launchKg,h.launchKg,'Reused scene cuts replace the mission-only model estimate');
+near(reused.launchKg,h.launchKg,'Reusing matching scene cuts preserves the installed mass');
 assert.equal(reused.installedHarnessAccounting.status,'installed-route-mass-adopted');
 
 const roundtrip=sizeDesign(JSON.parse(JSON.stringify(h.input))),roundtripGraph=buildElectricalArchitecture(roundtrip),takeoff=retainedHarnessTakeoff(roundtrip,roundtripGraph);

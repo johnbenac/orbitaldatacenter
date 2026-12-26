@@ -26,7 +26,7 @@ assert(same(expected,JSON.parse(JSON.stringify(expected))),'Asset serialization 
 assert(same(expected,Object.fromEntries(Object.entries(expected).reverse())),
  'Object key order is irrelevant; key membership remains exact');
 assert.equal(expected.thermal.limit,'Infinity','Nonfinite analytical metadata is normalized');
-assert.equal(expected.input.solarTiltDeg,.125);
+assert.equal(expected.input.solarTiltDeg,0);
 assert.deepEqual(expected.solarRootCollector,hardware.solarRootCollector);
 assert(!Object.hasOwn(expected.physicalArchitecture,'physicalId'));
 assert.equal(hardware.physicalArchitecture.physicalId,'starmind-cross-native-hash',
@@ -85,8 +85,10 @@ const provenance=starmindConstructionKey(hardware,graph);
 const tilted={...hardware,input:{...hardware.input,solarTiltDeg:.25}};
 assert.equal(starmindConstructionKey(tilted,graph),provenance,
  'The original checksum remains unchanged for capture provenance');
-assert(!same(starmindConstructionConfiguration(tilted,graph),expected),
- 'The new contract explicitly guards the construction tilt omitted by the original checksum');
+assert(same(starmindConstructionConfiguration(tilted,graph),expected),
+ 'An operating command does not move the installation datum');
+actual=clone();actual.input.solarTiltDeg=.25;
+assert(!same(actual,expected),'Reject an asset captured at a different installation datum');
 const shifted=structuredClone(hardware);
 shifted.solarRootCollector.originalSolarSupports[0].foot[0]+=.001;
 assert(!same(starmindConstructionConfiguration(shifted,graph),expected),

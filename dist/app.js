@@ -196,7 +196,7 @@ function clickWorkSpec(el){
 }
 function liveDate(t){return new Date(Date.parse(input.epoch)+t*1000).toISOString().slice(0,19).replace('T',' ')+' UTC'}
 function starterContext(d){return Object.fromEntries(missionStarterContextKeys.map(k=>[k,d[k]]))}
-const referenceIds=['facilities','designs','maturity','physical','mission','architecture','equipment','parts','timeline','materials','sources','checks'];
+const referenceIds=['facilities','designs','maturity','physical','resources','mission','architecture','equipment','parts','timeline','materials','sources','checks'];
 const partId=value=>typeof value==='string'&&/^(flight|launch|ground|site):[a-zA-Z0-9:._-]{1,140}$/.test(value)?value:'';
 const partsCategory=value=>['flight','launch','ground','site'].includes(value)?value:'flight';
 function partsView(value={}){return {facilityAssetId:getFacilityAsset(value?.facilityAssetId)?.id||null,mode:['materials','solid','wireframe','thermal'].includes(value?.mode)?value.mode:'materials',thermalScale:value?.thermalScale==='working'?'working':'full',detailMode:['auto','low'].includes(value?.detailMode)?value.detailMode:'high',context:value?.context===true,setting:['studio','installed','review','vibration','thermal-vacuum','thermal-cycle','acoustic','rf-chamber','optical-bench','load-frame','mass-properties','pressure-bench','electrical-bench','clean-inspection','deployment','fit-check','propulsion-stand','site-commissioning'].includes(value?.setting)?value.setting:value?.context?'installed':'review',scaleMode:['none','banana','ruler','person','container'].includes(value?.scaleMode)?value.scaleMode:'auto',verificationActivity:typeof value?.verificationActivity==='string'?value.verificationActivity.slice(0,120):'',projection:value?.projection==='orthographic'?'orthographic':'perspective',axes:value?.axes===true,lighting:['auto','studio','realistic'].includes(value?.lighting)?value.lighting:'studio',exposureEV:Math.max(-2,Math.min(2,Number(value?.exposureEV)||0))}}
@@ -554,6 +554,7 @@ function deploymentEvidence(){
  return '<section class="panel lowerpan">'+head('Saved deployment sweeps','ruler','<span class="tag">RIGID-BODY SNAPSHOTS</span>')+'<div class="panelpad"><p>Each saved sweep sampled '+fmt(deploymentAudit.posesPerPreset,0)+' positions. The evidence column identifies its snapshot. Archived rows retain measurements of earlier geometry. Remeasured rows identify the verification snapshot; their source hashes and reproduction command accompany the saved data. These sampled sweeps do not establish continuous-motion or structural qualification.</p><p>The checks follow the solar booms and blankets, radiator pivot chains and coolant connections. Positive clearance means separation in the sampled geometric model. Hinge and hose errors measure separation between endpoints that should remain connected.</p></div>'+rowTable(headers,[...goals,...legacy].join(''))+'<div class="panelpad"><button class="btn" data-chapter="commissioning">Inspect the deployment sequence →</button></div></section>';
 }
 function references(){
+ if(referencePage==='resources')return '<div id="resource-host"><p class="panelpad" role="status">Reconciling resource budgets…</p></div>';
  if(referencePage==='physical')return '<div id="physical-host"><p class="panelpad" role="status">Reconciling installed mass…</p></div>';
  if(referencePage==='maturity')return '<div id="maturity-host"><p class="panelpad" role="status">Loading design evidence…</p></div>';
  if(referencePage==='designs')return renderReferenceCenters({hardware,activeId:input.referenceCenterId,selectedId:view.referencePreview,comparedIds:view.referenceCompared,missionCase:view.referenceMissionCase,modified:view.referenceCenterModified||view.modified});
@@ -707,7 +708,7 @@ function lessonInRail(){
 }
 function positionGuide(){
  const phase=view.phase,note=$('field-note'),rail=lessonInRail();
- if(referencePage==='timeline'||referencePage==='designs'||referencePage==='maturity'||referencePage==='physical'){
+ if(referencePage==='timeline'||referencePage==='designs'||referencePage==='maturity'||referencePage==='physical'||referencePage==='resources'){
   const panel=$('subsystem');if(panel.nextElementSibling!==note)panel.parentNode?.insertBefore(note,panel.nextSibling);
   document.body.dataset.fieldRail='false';note.open=!view.teachFolded;return;
  }
@@ -849,7 +850,7 @@ function draw(){
  $('study').hidden=true;$('kpis').hidden=true;$('timeline').hidden=!detailed;$('lower').hidden=!detailed;
  $('phase-extras').hidden=!!ref;$('phase-extras').innerHTML='';$('subsystem').innerHTML='';$('trade-input').hidden=!c;$('trade-output').hidden=!c;
  $('disposal-plot').hidden=!!ref||p!=='F';$('domain-readout').hidden=!!ref||p==='B';
- if(ref){$('pagecode').textContent=['designs','architecture','physical','equipment','parts','timeline'].includes(ref)?'DATA CENTER DESIGNS'+(input.referenceCenterId?' / '+getReferenceCenter(input.referenceCenterId).shortName.toUpperCase():''):'ENGINEERING REFERENCE';const panel=$('subsystem');panel.innerHTML=references();if(ref==='equipment'){
+ if(ref){$('pagecode').textContent=['designs','architecture','physical','resources','equipment','parts','timeline'].includes(ref)?'DATA CENTER DESIGNS'+(input.referenceCenterId?' / '+getReferenceCenter(input.referenceCenterId).shortName.toUpperCase():''):'ENGINEERING REFERENCE';const panel=$('subsystem');panel.innerHTML=references();if(ref==='equipment'){
    bindEquipmentList(panel,hardware,snap);
    const previews=panel.querySelector('[data-mel-previews]');
    const mount=()=>{equipmentThumbnails=mountEquipmentThumbnails(panel,currentPartsCatalog(),hardware,snap)};
@@ -862,6 +863,17 @@ function draw(){
    }
   }
   if(ref==='parts')partsNavigator=mountPartsNavigator($('parts-host'),{catalog:currentPartsCatalog(),hardware,state:snap,simulation:sim,view,onNavigate:(id,record,{initial}={})=>{view.partId=id;view.partsCategory=record.category;initial?navigation.replaceCurrent():navigation.sync();checkpoint.save();},onState:patch=>{Object.assign(view,patch);checkpoint.schedule('parts/'+view.partId);},onMEL:focusPartEquipment,onCopy:copyPartLink,onFacility:(facilityId,assetId)=>{view.facilityId=facilityId;view.facilityAssetId=assetId;view.facilityView='3d';goPage('facilities');},onReady:()=>document.dispatchEvent(new Event('parts-view-ready'))});if(ref==='materials')bindMaterialLibrary(panel,hardware);if(ref==='mission')bindMissionBaseline(panel,hardware,snap,pdrContext());
+  if(ref==='resources'){
+   const host=$('resource-host');
+   const load=()=>import('./resource-ui.js').then(m=>{
+    if(host.isConnected)m.mountResources(host,hardware,day,sim.audit,designName(view,hardware));
+   }).catch(error=>{
+    console.error(error);
+    host.innerHTML='<p class="panelpad" role="alert">Resource review unavailable. <button type="button" class="btn">Retry</button></p>';
+    host.querySelector('button').onclick=load;
+   });
+   load();
+  }
   if(ref==='physical'){
    const host=$('physical-host');
    const load=()=>import('./physical-ui.js').then(m=>{
@@ -1379,7 +1391,28 @@ async function fullAudit(exporting=false){
 
 
 function auditResult(a){open('Chronological mission results','<p>Computed from consecutive integration steps over '+fmt(a.days,0)+' mission days.</p>'+rowTable(['Result','Value'],[['Minimum battery charge',fmt(a.minSocPct)+'% at '+time(a.minSocTime)],['Maximum junction temperature',fmt(a.maxJunctionK)+' K at '+time(a.maxJunctionTime)],['Peak recorder queue',fmt(a.peakQueueGB)+' GB'],['Earth eclipses',fmt(a.eclipseCount||0)],['Ground passes',fmt(a.contactCount||0)],['Chemical burns',fmt(a.burnCount||0)],['Magnetic unloads',fmt(a.desatCount||0)],['Thermal coverage until first excursion',time(a.thermalQualifiedUntilS)],['First recorded mission limit / outcome',a.firstCrossing?esc(a.firstCrossing.limit)+' at '+time(a.firstCrossing.time):'No crossing within the analyzed period']].map(r=>tr(r)).join(''))+'<button class="btn export gap" data-action="pdr">'+icon('download',14)+' Download PDR package</button>','auditresults')}
-function windowDialog(){open('Mission clock','<p>Select the start of any consecutive 86,400-second window or jump to an exact mission instant. Times use UTC.</p><div class="fieldgrid"><label class="fieldbox">Window start · UTC<input id="windowdate" class="forminput" type="datetime-local" step="1" value="'+liveDate(view.start).slice(0,19).replace(' ','T')+'"></label><label class="fieldbox">Cursor · seconds from launch<input id="cursortime" class="forminput" type="number" min="0" max="'+sim.duration+'" step="0.01" value="'+Number(view.t.toFixed(2))+'"></label></div><div class="chips gap"><button class="chip" data-action="bol">Beginning of life</button><button class="chip" data-action="midlife">Mid-mission day</button><button class="chip" data-action="eol">Final full day</button></div><div class="dialogrow gap"><button class="btn" data-action="gotime">Go to cursor</button><button class="btn export" data-action="setwindow">Apply window</button></div><div class="gap callout">'+(sim.audit?'Chronological mission integration complete.':'Fast mission preview uses representative days after day three. Run the chronological sweep to evaluate every day and retain extrema and event totals.')+'</div><button class="btn gap" data-action="audit">'+icon('activity',14)+(sim.audit?'See sweep results':'Run chronological sweep')+'</button>','window')}
+// Reuse the cancellable preview worker for the resource page. Commit the
+// clock only after the new window and its integrated counters are ready.
+async function applyClock(t,cursor=false){
+ if(referencePage!=='resources')return cursor?setTime(t):setWindow(t);
+ const owner=sim,job=foregroundWork;
+ const start=cursor?windowStartFor(t,view.start,owner.duration):clamp(t,0,Math.max(0,owner.duration-DAY));
+ const instant=clamp(cursor?t:start+7800,0,owner.duration);
+ if(start!==view.start){
+  job?.ui.setCancelable(()=>job.controller.abort());
+  await owner.prepareWindow({start,instant,scope:view.scope,signal:job?.signal,onProgress:p=>{
+   if(!job||job.signal.aborted)return;
+   job.ui.stage(1,p.detail);
+   if(Number.isFinite(p.completed)&&p.total>0)job.ui.progress(p.completed,p.total,p.detail);
+  }});
+  if(owner!==sim||job?.signal.aborted||referencePage!=='resources')return;
+  job?.ui.setCancelable(null);
+  job?.ui.stage(2,'Reconciling the selected window.');
+ }
+ view.t=instant;view.start=start;view.event=null;
+ refreshSamples();syncChapterToTime();draw();
+}
+function windowDialog(){open('Mission clock','<p>Select the start of any consecutive 86,400-second window or jump to an exact mission instant. Times use UTC.</p><div class="fieldgrid"><label class="fieldbox">Window start · UTC<input id="windowdate" class="forminput" type="datetime-local" step="1" value="'+liveDate(view.start).slice(0,19).replace(' ','T')+'"></label><label class="fieldbox">Cursor · seconds from launch<input id="cursortime" class="forminput" type="number" min="0" max="'+sim.duration+'" step="0.01" value="'+Number(view.t.toFixed(2))+'"></label></div><div class="chips gap"><button class="chip" data-action="bol">Beginning of life</button><button class="chip" data-action="midlife">Mid-mission day</button><button class="chip" data-action="eol">Final full day</button></div><div class="dialogrow gap"><button class="btn" data-action="gotime">Go to cursor</button><button class="btn export" data-action="setwindow">Apply window</button></div><div class="gap callout">'+(sim.audit?'Chronological mission integration complete.':'Later windows can begin with a projected inventory. Run the chronological sweep to evaluate every day and retain extrema and event totals.')+'</div><button class="btn gap" data-action="audit">'+icon('activity',14)+(sim.audit?'See sweep results':'Run chronological sweep')+'</button>','window')}
 function syncExpandedViewport(){
  const expanded=!!document.fullscreenElement||$('viewer').classList.contains('fallbackfull');
  const button=document.querySelector('[data-action="full"]');
@@ -1451,9 +1484,9 @@ async function actions(a,el){switch(a){
  case 'prev':setWindow(view.start-DAY);break;case 'next':setWindow(view.start+DAY);break;
  case 'launchseq':jumpGuide('integration');window.scrollTo({top:0,behavior:'smooth'});break;
  case 'window':windowDialog();break;
- case 'setwindow':{const t=(Date.parse($('windowdate').value+'Z')-Date.parse(input.epoch))/1000;if(Number.isFinite(t)){close();setWindow(t)}break}
- case 'gotime':{const t=$('cursortime').valueAsNumber;if(Number.isFinite(t)){close();setTime(t)}break}
- case 'bol':case 'eol':case 'midlife':close();setWindow(a==='bol'?0:a==='eol'?sim.duration-DAY:(sim.duration-DAY)/2);break;
+ case 'setwindow':{const t=(Date.parse($('windowdate').value+'Z')-Date.parse(input.epoch))/1000;if(Number.isFinite(t)){close();await applyClock(t)}break}
+ case 'gotime':{const t=$('cursortime').valueAsNumber;if(Number.isFinite(t)){close();await applyClock(t,true)}break}
+ case 'bol':case 'eol':case 'midlife':close();await applyClock(a==='bol'?0:a==='eol'?sim.duration-DAY:(sim.duration-DAY)/2);break;
 }}
 async function dispatchClick(e,el){try{
  if(el.dataset.electricalOpenPart){openPartView(el.dataset.electricalOpenPart);return}

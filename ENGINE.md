@@ -255,3 +255,38 @@ playback boundary, explicit mission/PDR analysis, and disposal preparation still
 request the shared full-history job. Pausing does not cancel an analysis explicitly
 requested elsewhere. `flight-audit-demand-checks.mjs` exercises those application
 paths, pending-seek completion, deduplication, and cancellation.
+
+## Integrated resource closure
+
+Open `?reference=resources` for the active vehicle and clock. The page uses the existing
+simulation window. Changing the clock prepares the next window in a cancellable worker.
+The first day for the stock Redwire vehicle includes the same counters as a new run.
+
+- `dist/resource-flows.js` collects additional accepted interval flows and opening and
+  closing inventories. The simulation retains fixed-size counters per window. It never
+  invokes a sizing solve to erase an operational deficit.
+- `dist/resource-closure.js` checks signed energy, inventory, throughput and impulse
+  equations. The tolerance is 1e-7 in the stated units plus 1e-9 times the sum of the
+  absolute terms. Positive terms enter the account. Outflows and increases in stored
+  energy have negative signs. Missing evidence remains unassessed. A clock cutting
+  through an integration interval requires review because the endpoint is reintegrated
+  while the flows retain the original interval mean.
+- The panel distinguishes a residual from demand the spacecraft could not serve.
+  The array boundary is available power before bus dispatch. Converter heat uses
+  harvested power. The thermal model does not return the potential array feeder loss
+  or the SOC ceiling adjustment to an enclosure node. An applied-heat study replaces
+  equipment dissipation. Burn controls are included in auxiliary power, tracking
+  drives in joints and AI products in output traffic. Compressor work enters the hot
+  side once. Only reboost offsets accumulated drag.
+- Life margins use the same installed hardware and zero-beta sizing environment at
+  both ages. The sequential maneuver estimate and the conservative operational
+  reboost floor have distinct mass bases. The mission audit checks active days
+  individually and compares consecutive inventories across midnight. The PDR packet
+  includes these findings and the selected window in `operations/resource-closure.json`.
+
+Run `node resource-closure-checks.mjs` for packaged replay and fault injection.
+Use `--all` for the first 7,300 seconds of each source and common mission, a
+power-starved vehicle and a diagnostic heat case. Run
+`node pdr-export-checks.mjs redwire-8kw` to exercise a bounded chronological audit,
+archive creation and import. Regenerate the opening record after simulation changes
+with `node scripts/build-first-day.mjs` followed by `python3 scripts/package-opening.py`.

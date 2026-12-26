@@ -1,5 +1,6 @@
 export const pages={
  facilities:['Test facilities atlas','map-pin','Explore real facilities, inspect dimensioned test systems, compare public capabilities and locate each campus.'],
+ orbital:['Orbital revisions','orbit','Compare the June spacecraft with the September Reflex platform and trace each power limit.'],
  starcloud:['Starcloud mass & power','orbit','Test the 235 kW interpretation, radiator sizing and mass limits of the paired wings.'],
  starmind:['Starmind capacity','cpu','Assess sustained and peak AI1 power against cooling, electrical and deployment limits.'],
  starcatcher:['Star Catcher benchmark','thermometer-sun','Compare powered and passive heat rejection for the self-powered 250 kW reference node.'],

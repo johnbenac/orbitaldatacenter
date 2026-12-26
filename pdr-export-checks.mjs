@@ -200,6 +200,14 @@ for(const id of pdrDomainOrder)assert.ok(html.includes(`data-pdr-domain="${id}"`
 const embedded=html.match(/<script type="application\/json" id="pdr-domain-record">([\s\S]*?)<\/script>/);
 assert.ok(embedded);assert.deepEqual(JSON.parse(embedded[1]),record);
 const main=await text('PDR.html');
+if(dossier.activeStudy.sourcePointComparison){
+ const b=await json('reference/redwire-benchmark.json');
+ assert.deepEqual(b.comparison.map(r=>r.sourceMaximumC),[48,66]);
+ assert(b.baseline.points.every(r=>r.fields.panelC.length===2704&&Math.abs(r.residualW)<1e-5));
+ assert(main.includes('href="reference/redwire-benchmark.json"'));
+ assert((await text('reference/redwire-sensitivity.csv')).includes('One path out'));
+ if(referenceId==='redwire-8kw')assert.equal(b.installation.inputs.emittingM2,hardware.radiatorEmissionAreaM2);
+}else assert(!zip.file('reference/redwire-benchmark.json'));
 assert(main.includes('href="mechanical/physical-closure.json"'));
 assert(main.includes('Physical realization'));
 assert.ok(main.includes('href="domains/preliminary-designs.html"'));

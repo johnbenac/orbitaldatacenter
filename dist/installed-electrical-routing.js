@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.js';
+import {reconcileInstalledElectricalRouting,electricalBoxMoves,installedLinePlanningAssessment} from './electrical-architecture.js';
 import {installedHarnessDesignKey} from './installed-harness-mass.js';
 import {redwireHarnessTakeoff} from './redwire-harness-takeoff.js';
-import {reconcileInstalledElectricalRouting,electricalBoxMoves,installedLinePlanningAssessment} from './electrical-architecture.js';
 import {anchorInFrame,normalInFrame} from './connection-geometry.js';
 import {obstacleFromMesh,routeFromTube,auditRoutes,routeClearance,routingMatrix} from './routing-audit.js';
 import {planElectricalRoute,fixedLengthFlex} from './electrical-routing.js';

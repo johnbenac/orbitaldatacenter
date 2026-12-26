@@ -24,7 +24,7 @@ flight-attitude.css attitude-engineering.css launch-director.css bay-view.css
 bay-annotations.css ground-processing.css pad-systems-ui.css choice-cues.css
 field-guide.css flight-software.css timeline-view.css terminal-console.css
 comm-test-console.css comm-rehearsal.css workspace-layout.css capture-ui.css
-routing-inspector.css maturity.css physical.css
+routing-inspector.css maturity.css physical.css resource.css
 """.split()
 BUNDLE = re.compile(r'workbench-[0-9a-f]{16}\.css')
 RECORD = re.compile(r'redwire-day-[0-9a-f]{16}\.bin')
@@ -39,6 +39,7 @@ reference-centers-ui.js scene.js spacecraft-architecture.js starcatcher-harness-
 starcatcher-power-routing.js starmind-construction-cache.js
 matrix-ui.js workspaces.js field-guide.js maturity-model.js maturity-ui.js equipment-list.js
 physical-closure.js physical-ui.js physical-worker.js physical-assembly.js
+model.js resource-flows.js resource-closure.js resource-ui.js
 """.split()
 
 
@@ -81,6 +82,7 @@ def package(check):
         original = json.loads(archive.read('assets.json'))
     assets = {p for p in original if not BUNDLE.fullmatch(p) and not RECORD.fullmatch(p)}
     assets = {p for p in assets if not p.startswith('maturity-studies-')}
+    assets.update(['resource-flows.js', 'resource-closure.js', 'resource-ui.js'])
     assets.update(['physical-closure.js', 'physical-ui.js', 'physical-worker.js', 'physical-assembly.js'])
     assets.update([data, 'maturity-model.js', 'maturity-ui.js', name, *records, *STYLES, 'first-day-reader.js', 'first-day-record.js', 'design-inputs.js'])
     packed_index = runpy.run_path(str(ROOT / 'scripts/package-part-preview-modules.py'))['packed_index']

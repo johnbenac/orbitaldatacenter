@@ -1,3 +1,4 @@
+import {beginFlows,acceptFlow,finishFlows} from './resource-flows.js';
 import {launchClockFor,INSERTION_MET} from './launch-effects-state.js';
 import {launchCompatibility,launchProgressState} from './launch-compatibility.js';
 import {ascentTrack,launchPath} from './launch-path.js';
@@ -308,7 +309,7 @@ export function createSimulation(design){
   const powerOnlyUnitsPerSec=burst?Math.min(diskWorkUnitsPerSec,ai.activeUnitsPerSec*possibleIT/Math.max(1e-9,h.itKw)):0;
   const transportApplicable=passiveTransport?ladder.transportValid:heatliftTransport?possible.runtime.heatPumpThermodynamicValid&&possibleTransport&&ladder.transportValid:flow>0&&low.freezeSeparationK>0&&ladder.liquidPressureMarginPa>0;
   const capacityUnitsPerSec=burst&&transportApplicable?Math.min(diskWorkUnitsPerSec,ai.activeUnitsPerSec*Math.max(0,thermalIT)/Math.max(1e-9,h.itKw)):0;
-  return {selectedPayloadTerminal:terminal,payloadColdK,payloadCapacityKJK,payloadHeatKW,payloadReadGB,readAvailableGB,checkpoint,energy,dispatch,thermal,ladder,transportApplicable,solarConversionLossKW,loopK,loopCapacityKJK,radiatorCapacityKJK,loopToRadiatorKWK,terminalPowered,telemetryGB,patchLocked,directSelected,directPayloadLock:acquired&&directSelected&&fallbackAge>=link.acquisitionSec,disturbanceECI,fieldECI,rods,unloadRequested,unloadInhibit,antennaRate,trackingDriveKW,cdhKW,finishes,powerOnlyUnitsPerSec,serviceHeatLimitKW:Math.max(0,maxHeat),capacityUnitsPerSec,aiRate,ranS,work,incoming,consumed,earthOffer,aiEarth,aiBuffer,aiPending,checkpointWritten,product,pSent,pQueue,pDropped,directTerminalKW,directUp,directCapacity,routeUp,relayOn,servedFraction,g,f,atm,shell,deploy,commission,burst,dragN,dragTorque,lightTorque,gravityTorque,tx,ty,tz,disturbance,bf,authority,unloading,unload,cmgKW,pointingErrorDeg,link,contactAge,acquired,slewAngle,slewFraction,slewMomentum,slewTorque,burn,coilKW,jointKW,pumpKW,storageKW,auxKW,supportKW,wantedIT,loadKW,availableKWh,p,itKW,scale,poweredSupport,tokensPerSec,productionMbps,terminalRate,generated,delivered,queue,dropped,textGenerated,textDelivered,textQueue,textDropped,uplinkDemand,uploaded,uplinkQueue,uplinkDropped,batteryLoss,packK,packToLoop,equipmentHeat,heatInput,capKJK,gross,net,heat,rRise,chipT,burnKg,appliedImpulse};
+  return {signalExport,stepSeconds:dt,selectedPayloadTerminal:terminal,payloadColdK,payloadCapacityKJK,payloadHeatKW,payloadReadGB,readAvailableGB,checkpoint,energy,dispatch,thermal,ladder,transportApplicable,solarConversionLossKW,loopK,loopCapacityKJK,radiatorCapacityKJK,loopToRadiatorKWK,terminalPowered,telemetryGB,patchLocked,directSelected,directPayloadLock:acquired&&directSelected&&fallbackAge>=link.acquisitionSec,disturbanceECI,fieldECI,rods,unloadRequested,unloadInhibit,antennaRate,trackingDriveKW,cdhKW,finishes,powerOnlyUnitsPerSec,serviceHeatLimitKW:Math.max(0,maxHeat),capacityUnitsPerSec,aiRate,ranS,work,incoming,consumed,earthOffer,aiEarth,aiBuffer,aiPending,checkpointWritten,product,pSent,pQueue,pDropped,directTerminalKW,directUp,directCapacity,routeUp,relayOn,servedFraction,g,f,atm,shell,deploy,commission,burst,dragN,dragTorque,lightTorque,gravityTorque,tx,ty,tz,disturbance,bf,authority,unloading,unload,cmgKW,pointingErrorDeg,link,contactAge,acquired,slewAngle,slewFraction,slewMomentum,slewTorque,burn,coilKW,jointKW,pumpKW,storageKW,auxKW,supportKW,wantedIT,loadKW,availableKWh,p,itKW,scale,poweredSupport,tokensPerSec,productionMbps,terminalRate,generated,delivered,queue,dropped,textGenerated,textDelivered,textQueue,textDropped,uplinkDemand,uploaded,uplinkQueue,uplinkDropped,batteryLoss,packK,packToLoop,equipmentHeat,heatInput,capKJK,gross,net,heat,rRise,chipT,burnKg,appliedImpulse};
  }
  function advance(s,to,knownGeometry,knownChannels){let dt=to-s.t;if(dt<=1e-8)return s;if(hardwareStopped(s.t,s))return {...s,t:to};const t=s.t+dt*.5,g=knownGeometry||geo(t,s),b=knownChannels||channels(s,t,g,dt),p=b.p,imp=b.dragN*dt;
   // The endpoint has the operating law of this integration interval. A station
@@ -389,7 +390,7 @@ return {lastUnpoweredAt:b.terminalPowered?s.lastUnpoweredAt:to,antennaRateDegS:e
  }
  function newWindowStats(seed){
   const initial=read(seed),t=seed.t;
-  return {integratedDisturbance:0,environmentImpulseECI:[0,0,0],integratedAuthority:0,payloadServiceSeconds:0,activeComputeSeconds:0,
+  return {flows:beginFlows(seed,maintenanceFloor),integratedDisturbance:0,environmentImpulseECI:[0,0,0],integratedAuthority:0,payloadServiceSeconds:0,activeComputeSeconds:0,
    minSocPct:initial.socPct,minSocTime:t,maxSocPct:initial.socPct,maxJunctionK:initial.junctionK,maxJunctionTime:t,maxLoadKW:initial.loadKW,
    peakQueueGB:seed.queue,peakQueueTime:t,peakMomentumNms:seed.momentum,peakMomentumTime:t,peakControlTorqueNm:0,minMomentumMarginNms:Infinity,
    shadowSeconds:0,contactSeconds:0,contactCount:0,eclipseCount:0,attitudeModeSeconds:{},energyKWh:newEnergy()};
@@ -401,6 +402,7 @@ return {lastUnpoweredAt:b.terminalPowered?s.lastUnpoweredAt:to,antennaRateDegS:e
   if(!stats.firstCrossing){const limit=g.orbitLost?'Perigee reached 120 km':old.burnHold||(old.burnKind==='trim'&&t>=old.burnEnd&&d.trimDv-old.trimPaid>.001&&s.prop<=reserve+.000001?'Insertion trim propellant':b.p.unmet>.001?'Unserved electrical demand':b.dropped>.000001?'Recorder capacity or write rate':s.momentum>d.cmgMomentumNms?'CMG momentum':b.unloading&&b.disturbance>b.authority&&s.momentum>.99*d.cmgMomentumNms?'Magnetic unloading authority':t>=burnTime&&!s.plan&&s.prop<=maintenanceFloor+.000001&&s.pendingImpulse>1?'Station-keeping propellant':null);if(limit)stats.firstCrossing={limit,time:limit==='Insertion trim propellant'?old.burnEnd:t,socPct:100*s.energy/b.availableKWh,thermalMarginK:d.junctionLimitK-b.chipT,unservedKW:b.p.unmet,droppedGB:b.dropped,cmgMarginNms:d.cmgMomentumNms-s.momentum,propellantMarginKg:s.prop-reserve};}
   if(b.commission)stats.payloadServiceSeconds+=dt;
   if(b.scale>0)stats.activeComputeSeconds+=dt;
+  acceptFlow(stats.flows,old,s,b,h,t>=carrier.release,packThermalCapacity);
   addEnergyAndMode(stats.energyKWh,stats.attitudeModeSeconds,b,dt);
   if(s.queue>stats.peakQueueGB){stats.peakQueueGB=s.queue;stats.peakQueueTime=s.t;}
   const stored=Math.max(old.momentum,s.momentum);
@@ -419,7 +421,7 @@ return {lastUnpoweredAt:b.terminalPowered?s.lastUnpoweredAt:to,antennaRateDegS:e
   if(g.station)stats.contactSeconds+=dt;
  }
  function windowTotals(seed,s){
-  return {...classTotals(seed,s),generatedGB:s.generated-seed.generated,deliveredGB:s.delivered-seed.delivered,uploadedGB:s.uploaded-seed.uploaded,
+  return {totals:finishFlows(seed,s),...classTotals(seed,s),generatedGB:s.generated-seed.generated,deliveredGB:s.delivered-seed.delivered,uploadedGB:s.uploaded-seed.uploaded,
    unmetKWh:s.unmetEnergy-seed.unmetEnergy,propellantUsedKg:seed.prop-s.prop,droppedGB:s.dropped-seed.dropped};
  }
  // The synchronous model and cooperative preparation drain the same sequence.

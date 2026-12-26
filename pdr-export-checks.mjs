@@ -37,6 +37,13 @@ const zip=await JSZip.loadAsync(bytes),files=Object.keys(zip.files).filter(path=
 const text=async path=>{assert.ok(zip.file(path),'Missing archive file: '+path);return zip.file(path).async('text');};
 const json=async path=>JSON.parse(await text(path));
 
+const resources=await json('operations/resource-closure.json');
+assert.equal(resources.vehicleId,designIdentity(hardware).vehicleId);
+assert.equal(resources.window.status,'balanced');
+assert.equal(resources.mission.status,'balanced',JSON.stringify(resources.mission.exceptions));
+assert(resources.mission.days>=1);
+assert.equal(resources.life[1].years,study.missionYears);
+assert((await text('PDR.html')).includes('href="operations/resource-closure.json"'));
 const physical=await json('mechanical/physical-closure.json');
 assert.equal(physical.vehicleId,designIdentity(hardware).vehicleId);
 assert(physical.balanced,JSON.stringify(physical.findings.filter(f=>f.blocking).slice(0,3)));

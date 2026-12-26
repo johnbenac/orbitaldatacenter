@@ -200,6 +200,17 @@ for(const id of pdrDomainOrder)assert.ok(html.includes(`data-pdr-domain="${id}"`
 const embedded=html.match(/<script type="application\/json" id="pdr-domain-record">([\s\S]*?)<\/script>/);
 assert.ok(embedded);assert.deepEqual(JSON.parse(embedded[1]),record);
 const main=await text('PDR.html');
+if(hardware.input.referenceCenterId==='starmind-ai1'){
+ const b=await json('reference/starmind.json');
+ assert.equal(b.plant.vehicle,'VEH-ACCF3946');
+ assert.equal(b.baseline.averageMet,false);
+ assert(b.baseline.continuousKW>70&&b.baseline.continuousKW<73);
+ assert(main.includes('href="reference/starmind.json"'));
+ assert((await text('reference/starmind-capacity.csv')).includes('continuousKW'));
+ assert((await text('reference/starmind-trades.csv')).includes('computeTflops'));
+ assert((await text('reference/starmind-routing.csv')).includes('Loop 1 supply'));
+ assert((await text('reference/starmind-rack.csv')).includes('dataOpen'));
+}else assert(!zip.file('reference/starmind.json'));
 if(hardware.input.referenceCenterId==='star-catcher-self-powered'){
  const b=await json('reference/starcatcher-benchmark.json');
  assert.equal(b.nominal.vehicle,'VEH-857A0E1E');

@@ -185,6 +185,60 @@ includes the installation, assumptions, temperature sweep and time history.
 Run `node starcatcher-benchmark-checks.mjs --all` for all six vehicles and both mission
 cases, and `node pdr-export-checks.mjs star-catcher-self-powered` for archive verification.
 
+### Starmind AI1 sustained capacity
+
+Open `?reference=starmind` for the independent, fixed AI1 study. The
+[SpaceX overview](https://www.spacex.com/spacexai/starmind) gives 175 kW average
+and 250 kW peak. The August snapshot in the reference dossier supplies the array
+and radiator fields. The [NVIDIA platform announcement](https://nvidianews.nvidia.com/news/nvidia-launches-vera-rubin-nvl72-space-computing-platform-in-partnership-with-spacex)
+describes the 72 GPU and 36 CPU NVLink system. The installed 128 wired trays are
+the project's generic proxy. No supplier rack dimensions, token rates, flight mass
+or thermal qualification follow from this allocation.
+
+`starmind-installation.js` joins each tray slot to its power cut, worker port and
+leaf. It reconciles the assembly list and checks the endpoints of the shipped
+capture. The 496 external cuts have 267 bounded searches and 17 clearance
+findings. 112 also have a bend deficit. The 128 mounted feeds separately require
+a withdrawal sequence. Both internal Loop 1 pipes exhausted their search. Hold
+these paths open pending rerouting and retest. Preserve mass even when a path is
+shorter or fails. The earlier H11 static collector review used another execution
+stage. Its 109 unowned failures cannot be combined with the current counts.
+
+The normalized inputs come from `node scripts/build-starmind-study.mjs`. The
+interactive solver runs in the browser and the regression suite independently
+rebuilds the input schedule. The generic mission model and identity remain intact.
+
+- Solve the lower-current root of P = I(V − IR) including contact resistance for
+  each 48 V tray, 48 V switch and operating 28 V drive. Two duty pumps share no
+  flow with their spares. Compare running current with both the original four-way
+  allocation and the contact rating. Keep aggregate service and primary losses
+  on their own circuits. Rate the text workload separately from full switch load.
+- Solve the pressure intersection on each independent loop and cap shaft demand
+  at the available electrical input with the selected efficiency. The shared
+  hydraulic calculation includes rotary losses. Compare flow × cp × 8 K with
+  panel rejection at a permissible return temperature. Derive the panel ceiling
+  from the return limit less half the fluid rise and the finite conductance drop.
+  Evaluate both 320 m² and 160 m² of emitting area. A trial change in panel area
+  scales bond conductance. The film coefficient and piping remain fixed.
+- Find the largest load fraction satisfying continuous limits by bisection.
+  Include eclipse discharge and uniform recharge, array conversion losses and
+  the hotter of the two steady periods. Test full-rack duty separately. Full
+  service after an outage presumes a successful spare start and isolation of
+  failed equipment. The single pulse assumes 5 K of sensible storage in each
+  live tray and immediate maximum heat transfer. This optimistic upper bound
+  requires validation with transient temperature and controller measurements.
+- Assess deployed and folded geometry separately. Integrate transverse demand
+  over the uniform wing and the eight leaf centers on each blade. Exclude hinges,
+  unassigned masses and dynamic amplification. Equal sharing at 3 g gives only
+  the demand at each allocated launch lug. Retain the original hardware geometry
+  for every thermal sensitivity. Strength and redesigned packaging remain open.
+
+Run `node starmind-study-checks.mjs --all` for numerical cases and all six vehicles,
+`node pdr-export-checks.mjs starmind-ai1` for the fixed report and route register,
+and `python3 scripts/check-starmind-ui.py` with Playwright Chromium after assembly.
+The standalone JSON includes the current trial. Review archives include the fixed
+reference even when the active spacecraft has been edited.
+
 ## Attitude, articulated power and heat
 
 The mission inventory carries an inertial attitude quaternion, angular rates, wing and radiator encoders, and steerable terminal boresights. Scheduled maneuver preparation, unloading, terminal acquisition and mission phases select the guidance reference. A snapshot exposes both the commanded mode and the achieved pose. Random-access playback propagates from the preceding accepted checkpoint, carrying the body pose, CMG encoders and mechanism momentum together. Terminal pursuit follows the moving Earth station from that checkpoint. The terminal must complete acquisition and lie inside its travel cone and half-beamwidth residual before Ka or optical data can pass. The optical receiver additionally incurs a separate jitter loss. Relay service has an assumed availability schedule without a receiver ephemeris.

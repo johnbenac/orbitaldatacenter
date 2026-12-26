@@ -189,6 +189,19 @@ export async function makePacket({scenario,hardware,sim,result,snap,day,events,o
    '<p>'+esc(b.orbit.scope)+'</p>'+htmlTable(['source','lower','common'].map(id=>{const r=b.orbit[id];return {orbit:id,altitude_km:r.orbit.altitudeKm,min_abs_beta_deg:r.minBetaDeg.toFixed(2),worst_eclipse_min:(r.darkest.eclipseS/60).toFixed(2)};}))+
    '<p>'+esc(b.assumptions.at(-1))+'</p>';
  }
+ if(hardware.input.referenceCenterId==='starmind-ai1'){
+  const [{plant},{study,actionFor,disposition}]=await Promise.all([import('./starmind-plant.js'),import('./starmind-study.js')]);
+  const model=study(plant),b=model.baseline;
+  z.file('reference/starmind.json',json(model));
+  z.file('reference/starmind-capacity.csv',csv(b.sweep));
+  z.file('reference/starmind-trades.csv',csv(b.map));
+  z.file('reference/starmind-routing.csv',csv(plant.audit.rows.map(r=>({deltaM:null,...r,action:disposition[actionFor(r)]}))));
+  z.file('reference/starmind-rack.csv',csv(plant.rack.trays));
+  benchmarkReport='<h3>SpaceX Starmind · fixed AI1 reference</h3><p>'+esc(model.method[0])+
+   ' <a href="reference/starmind.json">Inputs, calculations and sources</a> · <a href="reference/starmind-capacity.csv">Capacity</a> · <a href="reference/starmind-trades.csv">Panel and bore trials</a> · <a href="reference/starmind-routing.csv">Route actions</a> · <a href="reference/starmind-rack.csv">Tray feeds</a></p>'+
+   htmlTable(b.sweep.map(r=>({area:r.area,loops:r.state,trays:r.live,emitting_m2:r.emittingM2,sustained_kW:r.continuousKW.toFixed(2),binding:r.binding})))+
+   '<p>Steady IT ceiling at 75° beta, beginning of life. The 175 kW mean exceeds the modeled cooling budget. A short peak assumes thermal storage. The folded package fails the proxy envelope. Electrical routing, coolant pipes, service access and structural acceptance remain open.</p>';
+ }
  if(hardware.input.referenceCenterId==='star-catcher-self-powered'){
   const [{referenceInstallation},{starBenchmark}]=await Promise.all([import('./starcatcher-audit.js'),import('./starcatcher-benchmark.js')]);
   const study=starBenchmark(referenceInstallation()),b=study.baseline;

@@ -79,6 +79,16 @@ assert.equal(orbit.numericalStatus,'meets');assert.equal(orbit.applicability.sta
 assert.equal(check(red,'software-cpu').actual,null);
 assert.equal(red.domains.find(r=>r.id==='software').numericalStatus,'unassessed');
 assert.equal(check(red,'thermal-hot-area').status,'shortfall');
+// Differences of percentages are absolute percentage points. The direction
+// of headroom reverses for an upper bound, and unknowns have no headroom.
+const powerReport=red.domains.find(d=>d.id==='power');
+assert.match(activeTrace(powerReport,red),/Headroom 5.10442 percentage points/);
+assert.match(activeTrace(thermal,red),/Gap 7.38607 m²/);
+const uncertain=red.domains.find(d=>d.id==='software');
+assert.doesNotMatch(activeTrace(uncertain,red),/Headroom |Gap |Result 0 /);
+const excess=structuredClone(thermal);
+Object.assign(excess.checks.find(c=>c.id==='thermal-hot-area'),{actual:12,required:10,operator:'≤'});
+assert.match(activeTrace(excess,red),/Gap 2 m²/);
 assert.match(renderEvidence(red,thermal),/Published specification/);
 assert.match(renderEvidence(red,thermal),/Project allocation/);
 assert.match(renderEvidence(red,thermal),/rdw.com/);

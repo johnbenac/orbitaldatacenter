@@ -30,6 +30,16 @@ BUNDLE = re.compile(r'workbench-[0-9a-f]{16}\.css')
 RECORD = re.compile(r'redwire-day-[0-9a-f]{16}\.bin')
 
 
+# These modules must agree between a returning browser tab and its workers.
+# Capture files have unchanged geometry and are still loaded on demand.
+CONFIGURATION_MODULES = """
+app.js craft-family.js design-contract.js design-inputs.js electrical-architecture.js
+exports.js first-day-record.js installed-harness-mass.js redwire-harness-takeoff.js
+reference-centers-ui.js scene.js spacecraft-architecture.js starcatcher-harness-takeoff.js
+starcatcher-power-routing.js starmind-construction-cache.js
+""".split()
+
+
 def package(check):
     parts = [(DIST / name).read_bytes() for name in STYLES]
     bundle = b'\n'.join(parts)
@@ -42,8 +52,18 @@ def package(check):
     if len(re.findall(tag, html)) != 1:
         raise ValueError('Expected one workbench stylesheet link')
     index = re.sub(tag, link, html)
-    if index.count('<link rel="modulepreload" href="./app.js">') != 1:
-        raise ValueError('Expected one application module preload')
+    fingerprint = hashlib.sha256()
+    for module in ['bootstrap.js', *CONFIGURATION_MODULES]:
+        fingerprint.update(module.encode() + b'\0' + (DIST / module).read_bytes() + b'\0')
+    url = './bootstrap.js?v=' + fingerprint.hexdigest()[:16]
+    preload = r'<link rel="modulepreload" href="\./bootstrap\.js\?v=[a-f0-9]+">'
+    entry = r'<script id="workbench-entry" type="module" src="\./bootstrap\.js\?v=[a-f0-9]+" data-refresh="[^"]*"></script>'
+    if len(re.findall(preload, index)) != 1 or len(re.findall(entry, index)) != 1:
+        raise ValueError('Expected one workbench bootstrap and its matching preload')
+    index = re.sub(preload, f'<link rel="modulepreload" href="{url}">', index)
+    modules = ' '.join(CONFIGURATION_MODULES)
+    index = re.sub(entry, f'<script id="workbench-entry" type="module" src="{url}" '
+                   f'data-refresh="{modules}"></script>', index)
     records = [p.name for p in DIST.iterdir() if RECORD.fullmatch(p.name)]
     if len(records) != 1:
         raise ValueError('Generate a single Redwire first day before packaging')
